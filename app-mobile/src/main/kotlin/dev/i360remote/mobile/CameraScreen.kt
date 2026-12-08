@@ -72,7 +72,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -98,6 +100,7 @@ import dev.i360remote.domain.TransportKind
 import dev.i360remote.domain.X3Resolutions
 import dev.i360remote.runtime.AppGraph
 import dev.i360remote.runtime.CameraForegroundService
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -175,6 +178,44 @@ fun CameraScreen(
     val caps = transport?.capabilities
     val target = st.target ?: settings.lastCamera
     fun send(c: CameraCommand) = scope.launch { graph.command(c) }
+
+    var countdownRemaining by remember { mutableIntStateOf(0) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(Unit) { onDispose { countdownJob?.cancel() } }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdownRemaining = 0
+    }
+
+    fun triggerPhoto() {
+        if (countdownJob?.isActive == true) {
+            cancelCountdown()
+            return
+        }
+        val secs = t.selfTimerSeconds ?: 0
+        if (secs <= 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            send(CameraCommand.TakePhoto())
+            return
+        }
+        countdownJob = scope.launch {
+            try {
+                for (rem in secs downTo 1) {
+                    countdownRemaining = rem
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    delay(1_000)
+                }
+                countdownRemaining = 0
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                graph.command(CameraCommand.TakePhoto())
+            } finally {
+                countdownRemaining = 0
+                countdownJob = null
+            }
+        }
+    }
 
     val connColor = when {
         st.isRecording -> RecRed
@@ -369,16 +410,14 @@ fun CameraScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    // Botón rápido de Foto (o vacío simétrico si ya estamos en modo foto)
+                    // Botón rápido de Foto (respeta el temporizador; tocar de nuevo cancela la cuenta atrás)
                     FilledTonalIconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            send(CameraCommand.TakePhoto())
-                        },
+                        onClick = { triggerPhoto() },
                         enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
                         modifier = Modifier.size(52.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = if (countdownRemaining > 0) SimAmber.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (countdownRemaining > 0) SimAmber else MaterialTheme.colorScheme.onSurface,
                         ),
                     ) {
                         Icon(Icons.Rounded.PhotoCamera, contentDescription = "Hacer foto", modifier = Modifier.size(22.dp))
@@ -389,14 +428,23 @@ fun CameraScreen(
                         isRecording = st.isRecording,
                         isPhoto = isPhotoMode && !st.isRecording,
                         busy = st.pendingCommand != null,
+                        countdown = countdownRemaining,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val cmd = when {
-                                st.isRecording -> CameraCommand.StopRecording
-                                isPhotoMode -> CameraCommand.TakePhoto()
-                                else -> CameraCommand.StartRecording
+                            if (countdownRemaining > 0) {
+                                cancelCountdown()
+                                return@MobileShutterButton
                             }
-                            send(cmd)
+                            when {
+                                st.isRecording -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    send(CameraCommand.StopRecording)
+                                }
+                                isPhotoMode -> triggerPhoto()
+                                else -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    send(CameraCommand.StartRecording)
+                                }
+                            }
                         },
                     )
 
@@ -782,11 +830,13 @@ private fun MobileShutterButton(
     isRecording: Boolean,
     isPhoto: Boolean,
     busy: Boolean,
+    countdown: Int = 0,
     onClick: () -> Unit,
 ) {
     val ringColor by animateColorAsState(
         targetValue = when {
             !enabled -> MaterialTheme.colorScheme.outlineVariant
+            countdown > 0 -> SimAmber
             isRecording -> RecRed
             isPhoto -> PhotoCyan
             else -> RecRed.copy(alpha = 0.85f)
@@ -797,6 +847,7 @@ private fun MobileShutterButton(
     val fillColor by animateColorAsState(
         targetValue = when {
             !enabled -> MaterialTheme.colorScheme.surfaceVariant
+            countdown > 0 -> SimAmber
             isRecording -> Color.White
             isPhoto -> Color.White
             else -> RecRed
@@ -817,6 +868,13 @@ private fun MobileShutterButton(
         contentAlignment = Alignment.Center,
     ) {
         when {
+            countdown > 0 -> Text(
+                text = countdown.toString(),
+                color = Color.Black,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+            )
             busy -> CircularProgressIndicator(
                 modifier = Modifier.size(28.dp),
                 strokeWidth = 3.dp,
