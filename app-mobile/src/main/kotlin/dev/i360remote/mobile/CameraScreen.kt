@@ -427,6 +427,25 @@ fun CameraScreen(
                     }
                 }
 
+                // Vúmetro compacto en el propio panel de disparo cuando el audio sincronizado está activo
+                if (settings.recordAudio) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            MicLevelMeter(
+                                level = audio.amplitude,
+                                micName = audio.activeMicName ?: mics.firstOrNull { it.id == settings.preferredMicId }?.label ?: "Automático",
+                                isRecording = audio.recording,
+                                hasPermission = graph.audioRecorder.hasPermission(),
+                                onGrantPermission = onRequestAudioPermission,
+                            )
+                        }
+                    }
+                }
+
                 // Estado del último comando / aviso
                 when {
                     st.pendingCommand != null -> Text(
