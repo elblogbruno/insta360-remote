@@ -41,11 +41,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Inyección manual de dependencias compartida por las dos apps. Un único grafo por proceso: la UI,
@@ -198,8 +200,49 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
         return controller.execute(c)
     }
 
-    suspend fun wake(target: CameraTarget): CommandResult = transportFor(settings.value).let {
-        if (it.kind == TransportKind.COMPANION) CommandResult.Unsupported("El encendido lo hace el teléfono") else it.wake(target)
+    private var wakeJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Despierta la cámara por Wake-on-BLE (baliza ORBIT) y se autoconecta en cuanto aparece en BLE.
+     */
+    suspend fun wake(target: CameraTarget): CommandResult {
+        val t = transportFor(settings.value)
+        if (t.kind == TransportKind.COMPANION) return CommandResult.Unsupported("El encendido lo hace el teléfono")
+        if (t.kind == TransportKind.SIMULATED) {
+            connect(target)
+            return CommandResult.Ok("Conectando cámara simulada")
+        }
+        val suffix = target.serialSuffix ?: return CommandResult.Failed("No se conoce el sufijo de serie de la cámara")
+        wakeJob?.cancel()
+        session.repository.update { it.copy(target = target, lastError = null, lastResult = "Encendiendo ${target.name}…") }
+        diagnostics.log(LogKind.EVENT, "wake", "Encendiendo ${target.name} y esperando para autoconectar")
+
+        val beaconJob = scope.launch { wake.wake(suffix, durationMs = 15_000) }
+        wakeJob = beaconJob
+        val found = try {
+            delay(2_500)
+            withTimeoutOrNull(18_000) {
+                scanner.scan().first {
+                    it.address.equals(target.address, ignoreCase = true) ||
+                        it.name.equals(target.name, ignoreCase = true)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            beaconJob.cancel()
+        }
+
+        if (found != null) {
+            diagnostics.log(LogKind.EVENT, "wake", "${target.name} detectada (${found.rssi} dBm), conectando…")
+            session.repository.update { it.copy(lastResult = "Cámara encendida, conectando…") }
+            delay(1_500) // Margen para que el servidor GATT BE80 termine de arrancar.
+        } else {
+            diagnostics.log(LogKind.EVENT, "wake", "Fin de baliza; intentando conectar con ${target.name}")
+            session.repository.update { it.copy(lastResult = "Conectando con ${target.name}…") }
+        }
+        connect(target)
+        return CommandResult.Ok(if (found != null) "Cámara encendida y conectando" else "Baliza enviada, conectando")
     }
 
     /** Consola de desarrollo (solo control directo): "código hex-del-cuerpo", p. ej. "15" o "7 0829120200". */

@@ -250,6 +250,9 @@ fun CameraScreen(
                 st.lastError?.let { err ->
                     Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
+                if (disconnected && st.lastError == null && st.lastResult != null) {
+                    Text(st.lastResult!!, style = MaterialTheme.typography.bodySmall, color = PhotoCyan)
+                }
 
                 if (target == null && settings.transport == TransportKind.GPS_REMOTE && disconnected) {
                     Button(
