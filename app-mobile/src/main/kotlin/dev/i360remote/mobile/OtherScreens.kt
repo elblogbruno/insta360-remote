@@ -218,7 +218,13 @@ fun HistoryScreen(
         GpxViewerDialog(
             session = session,
             points = pts,
-            onShareGpx = { share("sesion_${session.id}.gpx", "application/gpx+xml", TrackExporter.gpx(session, pts)) },
+            onShareGpx = {
+                if (!isPro) {
+                    onRequirePro("Exportación GPX")
+                } else {
+                    share("sesion_${session.id}.gpx", "application/gpx+xml", TrackExporter.gpx(session, pts))
+                }
+            },
             onDismiss = { gpxViewer = null },
         )
     }
@@ -259,7 +265,13 @@ fun HistoryScreen(
                         sessionId = s.id,
                         file = audioFile,
                         player = audioPlayer,
-                        onShare = { shareFile(audioFile, "audio/mp4") },
+                        onShare = {
+                            if (!isPro) {
+                                onRequirePro("Audio externo sincronizado")
+                            } else {
+                                shareFile(audioFile, "audio/mp4")
+                            }
+                        },
                     )
                 }
                 Row(
@@ -501,7 +513,7 @@ fun DevicesScreen(
                 }
             },
         ) {
-            Toggle("Grabar audio del móvil al grabar vídeo", settings.recordAudio) { on ->
+            Toggle("Grabar audio del móvil al grabar vídeo", proState.isPro && settings.recordAudio) { on ->
                 if (on && !proState.isPro) {
                     onOpenPaywall("Audio externo sincronizado")
                     return@Toggle
@@ -513,14 +525,20 @@ fun DevicesScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = settings.preferredMicId == null,
-                    onClick = { update { it.copy(preferredMicId = null) } },
+                    onClick = {
+                        if (!proState.isPro) onOpenPaywall("Audio externo sincronizado")
+                        else update { it.copy(preferredMicId = null) }
+                    },
                     label = { Text("Automático") },
                     enabled = !audio.recording,
                 )
                 mics.forEach { mic ->
                     FilterChip(
                         selected = settings.preferredMicId == mic.id,
-                        onClick = { update { it.copy(preferredMicId = mic.id) } },
+                        onClick = {
+                            if (!proState.isPro) onOpenPaywall("Audio externo sincronizado")
+                            else update { it.copy(preferredMicId = mic.id) }
+                        },
                         label = { Text(mic.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         enabled = !audio.recording,
                     )

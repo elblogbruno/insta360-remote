@@ -163,8 +163,9 @@ fun CameraScreen(
     val audio by graph.audioRecorder.state.collectAsStateWithLifecycle()
     val mics by graph.audioRecorder.mics.collectAsStateWithLifecycle()
 
-    DisposableEffect(settings.recordAudio, settings.preferredMicId) {
-        if (settings.recordAudio && graph.audioRecorder.hasPermission()) {
+    val audioActive = isPro && settings.recordAudio
+    DisposableEffect(audioActive, settings.preferredMicId) {
+        if (audioActive && graph.audioRecorder.hasPermission()) {
             graph.audioRecorder.startMonitor(settings.preferredMicId)
         } else {
             graph.audioRecorder.stopMonitor()
@@ -497,7 +498,7 @@ fun CameraScreen(
                 }
 
                 // Vúmetro compacto en el propio panel de disparo cuando el audio sincronizado está activo
-                if (settings.recordAudio) {
+                if (audioActive) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(14.dp),
@@ -684,30 +685,38 @@ fun CameraScreen(
         // 4b. Audio sincronizado (micrófono del móvil o externo)
         SectionCard(
             title = "Audio sincronizado",
-            icon = if (settings.recordAudio) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+            icon = if (audioActive) Icons.Rounded.Mic else Icons.Rounded.MicOff,
             trailing = {
-                StatusPill(
-                    text = when {
-                        audio.recording -> "Grabando"
-                        settings.recordAudio -> "Listo"
-                        else -> "Off"
-                    },
-                    color = when {
-                        audio.recording -> RecRed
-                        settings.recordAudio -> SignalGreen
-                        else -> MaterialTheme.colorScheme.outline
-                    },
-                )
+                if (!isPro) {
+                    StatusPill(text = "PRO", color = SimAmber, showDot = false)
+                } else {
+                    StatusPill(
+                        text = when {
+                            audio.recording -> "Grabando"
+                            audioActive -> "Listo"
+                            else -> "Off"
+                        },
+                        color = when {
+                            audio.recording -> RecRed
+                            audioActive -> SignalGreen
+                            else -> MaterialTheme.colorScheme.outline
+                        },
+                    )
+                }
             },
         ) {
             Toggle(
                 label = "Grabar audio al iniciar vídeo",
-                value = settings.recordAudio,
+                value = audioActive,
             ) { on ->
+                if (on && !isPro) {
+                    onRequirePro("Audio externo sincronizado")
+                    return@Toggle
+                }
                 if (on && !graph.audioRecorder.hasPermission()) onRequestAudioPermission()
                 scope.launch { graph.settingsStore.update { it.copy(recordAudio = on) } }
             }
-            if (settings.recordAudio) {
+            if (audioActive) {
                 // Vúmetro en tiempo real (monitorización previa y durante la grabación)
                 MicLevelMeter(
                     level = audio.amplitude,
