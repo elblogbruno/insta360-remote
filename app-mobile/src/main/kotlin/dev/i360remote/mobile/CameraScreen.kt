@@ -152,6 +152,8 @@ fun CameraScreen(
     modifier: Modifier,
     onGoToDevices: () -> Unit = {},
     onRequestAudioPermission: () -> Unit = {},
+    isPro: Boolean = true,
+    onRequirePro: (String) -> Unit = {},
 ) {
     val st by graph.session.state.collectAsStateWithLifecycle()
     val gps by graph.gps.status.collectAsStateWithLifecycle()
@@ -327,12 +329,18 @@ fun CameraScreen(
                             Text("Conectar")
                         }
                         FilledTonalButton(
-                            onClick = { scope.launch { graph.wake(target) } },
+                            onClick = {
+                                if (!isPro) {
+                                    onRequirePro("Wake-on-BLE")
+                                } else {
+                                    scope.launch { graph.wake(target) }
+                                }
+                            },
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Encender")
+                            Text(if (isPro) "Encender" else "Encender · PRO")
                         }
                     }
                 } else {

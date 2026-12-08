@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — InstaRemote</title>
+    <meta name="description" content="Privacy Policy for InstaRemote (Android and Wear OS) — local Bluetooth LE control, GNSS telemetry, and synced audio recording with zero cloud tracking." />
+    <link rel="canonical" href="https://instaremote.app/privacy.html" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      body {
+        margin: 0;
+        background: #08090B;
+        color: #E5E7EB;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+        line-height: 1.65;
+      }
+      main {
+        max-width: 780px;
+        margin: 0 auto;
+        padding: 48px 20px 80px;
+      }
+      h1, h2 {
+        color: #FFFFFF;
+        letter-spacing: -0.02em;
+      }
+      h1 { font-size: 2rem; margin-bottom: 6px; }
+      h2 { font-size: 1.25rem; margin-top: 32px; }
+      a { color: #FFD600; }
+      .meta { color: #9CA3AF; font-size: 0.9rem; margin-bottom: 28px; }
+      .card {
+        background: #121419;
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 14px;
+        padding: 18px 20px;
+        margin: 16px 0;
+      }
+      ul { padding-left: 20px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="/">← Back to InstaRemote</a></p>
+      <h1>Privacy Policy — InstaRemote</h1>
+      <p class="meta">Last updated: December 8, 2026 · Package: <code>dev.i360remote</code> · Developer: Bruno Moya (<a href="https://brunomoya.com">brunomoya.com</a>)</p>
+
+      <div class="card">
+        <strong>Summary:</strong> InstaRemote does not collect, sell, share, or upload your personal data, location, or audio recordings to any external server. Everything runs locally on your Android phone, Wear OS watch, and directly over Bluetooth LE to your camera.
+      </div>
+
+      <h2>1. Data Accessed by the App</h2>
+      <ul>
+        <li><strong>Precise Location (GNSS / GPS):</strong> Used strictly in the foreground while connected to your camera to stream real-time GPS coordinates over Bluetooth LE and optionally save local GPX/CSV tracks on your device. InstaRemote does <em>not</em> request background location access.</li>
+        <li><strong>Bluetooth (Nearby Devices):</strong> Used exclusively to scan for, connect to, wake (Wake-on-BLE), and control your Insta360 camera over Bluetooth LE, and to synchronize with the Wear OS companion app.</li>
+        <li><strong>Microphone (Optional):</strong> Only requested if you explicitly enable synchronized audio recording. Audio files (<code>.m4a</code>) are saved solely in local app storage on your device until you choose to share or delete them.</li>
+        <li><strong>Notifications:</strong> Used to display the active foreground service notification while connected or recording.</li>
+      </ul>
+
+      <h2>2. Data Sharing &amp; Third Parties</h2>
+      <p>InstaRemote contains no advertising SDKs, no third-party analytics SDKs, and no cloud accounts. Local files (GPX, CSV, diagnostic logs, and optional <code>.m4a</code> audio) leave your device only when you explicitly share or export them using Android's system share sheet.</p>
+
+      <h2>3. Data Retention &amp; Deletion</h2>
+      <p>All session history, saved camera profiles, GPS tracks, and audio recordings are stored locally on your device. You can delete individual sessions at any time inside the app's History tab, or remove all data by clearing app storage or uninstalling InstaRemote.</p>
+
+      <h2>4. Website Analytics</h2>
+      <p>The informational website <code>instaremote.app</code> uses self-hosted, cookieless Umami analytics to count aggregate page views without tracking personal identities. The Android and Wear OS apps themselves include zero analytics.</p>
+
+      <h2>5. Contact &amp; Independent Notice</h2>
+      <p>InstaRemote is an independent open-source application developed by Bruno Moya and is not affiliated with Insta360 or Samsung. Questions or privacy requests: <a href="https://github.com/elblogbruno/insta360-remote/issues">GitHub Issues</a> or <a href="https://brunomoya.com">brunomoya.com</a>.</p>
+    </main>
+  </body>
+</html>

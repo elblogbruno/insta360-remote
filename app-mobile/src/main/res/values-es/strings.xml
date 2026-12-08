@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">InstaRemote</string>
+    <string name="tab_camera">Cámara</string>
+    <string name="tab_activity">Actividad</string>
+    <string name="tab_history">Historial</string>
+    <string name="tab_devices">Equipos</string>
+    <string name="tab_logs">Logs</string>
+    <string name="qs_tile_recording">REC · Detener</string>
+    <string name="qs_tile_ready">REC · Grabar</string>
+    <string name="qs_tile_open">Toca para abrir</string>
+    <string name="about_title">Acerca de InstaRemote</string>
+    <string name="about_subtitle">Mando remoto GPS independiente y open-source para cámaras Insta360 en Android y Wear OS.</string>
+    <string name="about_privacy">Política de Privacidad</string>
+    <string name="about_website">Web oficial</string>
+    <string name="about_replay_guide">Ver guía de conexión</string>
+    <string name="volume_shutter_hint">Consejo: Usa los botones físicos de Volumen como disparador con guantes cuando la cámara esté conectada.</string>
+</resources>

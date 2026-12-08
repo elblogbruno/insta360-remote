@@ -1,4 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Insta360 Remote</string>
+    <string name="app_name">InstaRemote</string>
+    <string name="tab_camera">Camera</string>
+    <string name="tab_activity">Activity</string>
+    <string name="tab_history">History</string>
+    <string name="tab_devices">Devices</string>
+    <string name="tab_logs">Logs</string>
+    <string name="qs_tile_recording">REC · Stop</string>
+    <string name="qs_tile_ready">REC · Start</string>
+    <string name="qs_tile_open">Tap to open</string>
+    <string name="about_title">About InstaRemote</string>
+    <string name="about_subtitle">Independent open-source GPS remote for Insta360 cameras on Android &amp; Wear OS.</string>
+    <string name="about_privacy">Privacy Policy</string>
+    <string name="about_website">Website</string>
+    <string name="about_replay_guide">Connection Guide</string>
+    <string name="volume_shutter_hint">Tip: Use Volume Up / Down buttons as a glove-friendly physical shutter when connected.</string>
 </resources>

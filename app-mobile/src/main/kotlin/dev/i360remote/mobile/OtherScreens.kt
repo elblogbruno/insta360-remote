@@ -1,5 +1,7 @@
 package dev.i360remote.mobile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,9 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -35,13 +38,13 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Route
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
@@ -76,6 +79,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -200,6 +205,8 @@ fun HistoryScreen(
     modifier: Modifier,
     share: (String, String, String) -> Unit,
     shareFile: (java.io.File, String) -> Unit = { _, _ -> },
+    isPro: Boolean = true,
+    onRequirePro: (String) -> Unit = {},
 ) {
     val dao = graph.database.dao()
     val sessions by dao.sessions().collectAsState(initial = emptyList())
@@ -273,7 +280,13 @@ fun HistoryScreen(
                             Text("Ver GPX", fontSize = 12.sp)
                         }
                         FilledTonalButton(
-                            onClick = { scope.launch { share("$base.gpx", "application/gpx+xml", TrackExporter.gpx(s, dao.points(s.id))) } },
+                            onClick = {
+                                if (!isPro) {
+                                    onRequirePro("Exportación GPX")
+                                } else {
+                                    scope.launch { share("$base.gpx", "application/gpx+xml", TrackExporter.gpx(s, dao.points(s.id))) }
+                                }
+                            },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp),
                         ) {
@@ -282,7 +295,13 @@ fun HistoryScreen(
                             Text("GPX", fontSize = 12.sp)
                         }
                         FilledTonalButton(
-                            onClick = { scope.launch { share("$base.csv", "text/csv", TrackExporter.csv(dao.points(s.id))) } },
+                            onClick = {
+                                if (!isPro) {
+                                    onRequirePro("Exportación CSV")
+                                } else {
+                                    scope.launch { share("$base.csv", "text/csv", TrackExporter.csv(dao.points(s.id))) }
+                                }
+                            },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp),
                         ) {
@@ -315,7 +334,11 @@ fun DevicesScreen(
     modifier: Modifier,
     requestPermissions: () -> Unit,
     requestAudioPermission: () -> Unit = {},
+    onShowOnboarding: () -> Unit = {},
+    proState: ProBillingState = ProBillingState(isPro = true),
+    onOpenPaywall: (String?) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val settings by graph.settings.collectAsStateWithLifecycle()
     val mics by graph.audioRecorder.mics.collectAsStateWithLifecycle()
     val audio by graph.audioRecorder.state.collectAsStateWithLifecycle()
@@ -335,7 +358,7 @@ fun DevicesScreen(
         // Buscar cámaras
         SectionCard(
             title = "Buscar cámaras",
-            icon = Icons.Rounded.BluetoothSearching,
+            icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
             trailing = {
                 if (scanJob != null) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -361,7 +384,7 @@ fun DevicesScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Icon(Icons.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Buscar cámaras cercanas")
                 }
@@ -465,16 +488,24 @@ fun DevicesScreen(
             title = "Audio sincronizado",
             icon = Icons.Rounded.Mic,
             trailing = {
-                Text(
-                    "Actualizar",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { graph.audioRecorder.refreshMics() },
-                )
+                if (!proState.isPro) {
+                    StatusPill("PRO", SimAmber, showDot = false)
+                } else {
+                    Text(
+                        "Actualizar",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { graph.audioRecorder.refreshMics() },
+                    )
+                }
             },
         ) {
             Toggle("Grabar audio del móvil al grabar vídeo", settings.recordAudio) { on ->
+                if (on && !proState.isPro) {
+                    onOpenPaywall("Audio externo sincronizado")
+                    return@Toggle
+                }
                 if (on && !graph.audioRecorder.hasPermission()) requestAudioPermission()
                 update { it.copy(recordAudio = on) }
             }
@@ -573,6 +604,66 @@ fun DevicesScreen(
                 }
             }
         }
+
+        // Acerca de, InstaRemote Pro, Política de Privacidad y Guía de conexión
+        SectionCard(
+            title = stringResource(R.string.about_title),
+            icon = Icons.Rounded.Info,
+            trailing = {
+                StatusPill(
+                    text = if (proState.isPro) "PRO ✓" else "v1.0.0",
+                    color = if (proState.isPro) SignalGreen else BrandBlue,
+                    showDot = false,
+                )
+            },
+        ) {
+            if (!proState.isPro) {
+                Button(
+                    onClick = { onOpenPaywall(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("Desbloquear InstaRemote Pro · ${proState.formattedPrice}", fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                stringResource(R.string.about_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(R.string.volume_shutter_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = PhotoCyan,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onShowOnboarding,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.about_replay_guide), fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://instaremote.app/privacy.html")))
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.about_privacy), fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://instaremote.app")))
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.about_website), fontSize = 12.sp)
+                }
+            }
+        }
     }
 }
 
@@ -650,7 +741,7 @@ fun DiagnosticsScreen(graph: AppGraph, modifier: Modifier, share: (String, Strin
                         onClick = { scope.launch { consoleOut = graph.devConsole(console) } },
                         modifier = Modifier.size(48.dp),
                     ) {
-                        Icon(Icons.Rounded.Send, contentDescription = "Enviar")
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Enviar")
                     }
                 }
                 if (consoleOut.isNotEmpty()) {

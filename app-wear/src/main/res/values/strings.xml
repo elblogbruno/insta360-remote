@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Insta360 Remote</string>
-    <string name="tile_label">Insta360</string>
-    <string name="complication_label">Insta360</string>
+    <string name="app_name">InstaRemote</string>
+    <string name="tile_label">InstaRemote</string>
+    <string name="complication_label">Insta360 Status</string>
 </resources>

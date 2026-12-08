@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">InstaRemote</string>
+    <string name="tile_label">InstaRemote</string>
+    <string name="complication_label">Estado Insta360</string>
+</resources>
