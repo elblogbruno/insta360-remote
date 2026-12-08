@@ -1,0 +1,25 @@
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration & secrets
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+.cxx/
+captures/
+.externalNativeBuild/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~

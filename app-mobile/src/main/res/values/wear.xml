@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El reloj localiza el teléfono con la app por esta capability (Companion Mode). -->
+    <string-array name="android_wear_capabilities">
+        <item>i360_phone</item>
+    </string-array>
+</resources>
