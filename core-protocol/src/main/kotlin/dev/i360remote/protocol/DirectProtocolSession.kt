@@ -206,6 +206,7 @@ class DirectProtocolSession(
             _telemetry.update { CameraResponseDecoder.activeSensor(r.body, it) }
         }
         readResolution()
+        readSelfTimer()
     }
 
     private fun applyOptions(r: Response) {
@@ -223,6 +224,14 @@ class DirectProtocolSession(
             ?.takeIf { it.ok } ?: return null
         val v = CameraResponseDecoder.photographyOption(r.body, Photography.RECORD_RESOLUTION)
         if (v != null) _telemetry.update { it.copy(videoResolution = v) }
+        return v
+    }
+
+    private suspend fun readSelfTimer(): Int? {
+        val r = request(CameraCommandEncoder.getPhotographyOption(Photography.SELF_TIMER, Photography.FM_NORMAL_IMAGE))
+            ?.takeIf { it.ok } ?: return null
+        val v = CameraResponseDecoder.photographyOption(r.body, Photography.SELF_TIMER)
+        if (v != null) _telemetry.update { it.copy(selfTimerSeconds = v) }
         return v
     }
 
@@ -392,8 +401,7 @@ class DirectProtocolSession(
         is CameraCommand.SetSelfTimer -> {
             val r = result(request(CameraCommandEncoder.setSelfTimer(cmd.seconds)))
             if (r !is CommandResult.Ok) r else {
-                val back = request(CameraCommandEncoder.getPhotographyOption(Photography.SELF_TIMER, Photography.FM_NORMAL_IMAGE))
-                    ?.takeIf { it.ok }?.let { CameraResponseDecoder.photographyOption(it.body, Photography.SELF_TIMER) }
+                val back = readSelfTimer()
                 if (back == cmd.seconds) CommandResult.Ok("Temporizador ${cmd.seconds} s")
                 else CommandResult.Unconfirmed("Lectura de vuelta: $back")
             }

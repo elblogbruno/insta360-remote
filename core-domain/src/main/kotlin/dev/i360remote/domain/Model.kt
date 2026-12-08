@@ -80,6 +80,8 @@ data class CameraTelemetry(
     val mode: CameraMode? = null,
     /** Valor del enum VideoResolution de la cámara. */
     val videoResolution: Int? = null,
+    /** Temporizador de foto confirmado por la cámara (segundos; 0 = desactivado). */
+    val selfTimerSeconds: Int? = null,
     val firmware: String? = null,
     val serial: String? = null,
     val cameraType: String? = null,

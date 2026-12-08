@@ -400,7 +400,9 @@ fun CameraScreen(
                         },
                     )
 
-                    // Botón rápido de cambio de modo (GPS Remote) o refresco / cámara
+                    // Botón rápido derecho: cambiar modo (GPS Remote), refrescar (X3 directo) o apagar (X4/X5)
+                    val supportsBe80PowerOff = caps?.powerOff == true &&
+                        !(st.target?.model == "X3" && st.transport == TransportKind.DIRECT_BLE)
                     if (caps != null && !caps.settings) {
                         FilledTonalIconButton(
                             onClick = { send(CameraCommand.CycleMode) },
@@ -412,10 +414,10 @@ fun CameraScreen(
                         ) {
                             Icon(Icons.Rounded.Tune, contentDescription = "Cambiar modo", modifier = Modifier.size(22.dp))
                         }
-                    } else {
+                    } else if (supportsBe80PowerOff) {
                         FilledTonalIconButton(
                             onClick = { send(CameraCommand.PowerOff) },
-                            enabled = st.canCommand && !st.isRecording && st.pendingCommand == null && caps?.powerOff == true,
+                            enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
                             modifier = Modifier.size(52.dp),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -423,6 +425,17 @@ fun CameraScreen(
                             ),
                         ) {
                             Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Apagar cámara", modifier = Modifier.size(22.dp))
+                        }
+                    } else {
+                        FilledTonalIconButton(
+                            onClick = { send(CameraCommand.RefreshStatus) },
+                            enabled = st.canCommand && st.pendingCommand == null,
+                            modifier = Modifier.size(52.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estado", modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -467,7 +480,61 @@ fun CameraScreen(
             }
         }
 
-        // 3. Cuadrícula de telemetría de la cámara (2x2)
+        // 3. Ajustes rápidos de captura (justo debajo del disparador para acceso inmediato)
+        if (caps?.settings == true) {
+            val summary = listOfNotNull(
+                t.videoResolution?.let { X3Resolutions.label(it) },
+                t.selfTimerSeconds?.takeIf { it > 0 }?.let { "${it}s" },
+            ).joinToString(" · ")
+            SectionCard(
+                title = "Ajustes de captura",
+                icon = Icons.Rounded.Tune,
+                trailing = {
+                    if (summary.isNotEmpty()) StatusPill(text = summary, color = BrandBlue, showDot = false)
+                },
+            ) {
+                Text("Resolución (vídeo 360)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    X3Resolutions.VIDEO.forEach { (v, n) ->
+                        FilterChip(
+                            selected = t.videoResolution == v,
+                            onClick = { send(CameraCommand.SetVideoResolution(v)) },
+                            label = { Text(n) },
+                            enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
+                        )
+                    }
+                }
+                Text("Temporizador de foto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 3, 5, 10).forEach { s ->
+                        FilterChip(
+                            selected = t.selfTimerSeconds == s,
+                            onClick = { send(CameraCommand.SetSelfTimer(s)) },
+                            label = { Text(if (s == 0) "Off" else "$s s") },
+                            enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
+                        )
+                    }
+                }
+                if (st.target?.model in setOf("X4", "X5")) {
+                    Text("Lente", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(Lens.DUAL_360 to "360°", Lens.FRONT to "Frontal", Lens.REAR to "Trasera").forEach { (l, n) ->
+                            FilterChip(
+                                selected = t.mode?.lens == l,
+                                onClick = { send(CameraCommand.SetLens(l)) },
+                                label = { Text(n) },
+                                enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Cuadrícula de telemetría de la cámara (2x2)
         SectionCard(title = "Cámara", icon = Icons.Rounded.Camera) {
             val batLow = (t.batteryPercent ?: 100) <= 15
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -625,54 +692,6 @@ fun CameraScreen(
                 }
                 audio.error?.let { err ->
                     Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-
-        // 5. Ajustes avanzados de captura (resolución, lente, temporizador)
-        if (caps?.settings == true) {
-            SectionCard(title = "Ajustes de captura", icon = Icons.Rounded.Tune) {
-                if (st.target?.model == "X3") {
-                    Text(
-                        "En la X3 el modo se aplica al grabar o disparar; la pantalla de la cámara puede no cambiar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (st.target?.model in setOf("X4", "X5")) {
-                    Text("Lente", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(Lens.DUAL_360 to "360°", Lens.FRONT to "Frontal", Lens.REAR to "Trasera").forEach { (l, n) ->
-                            FilterChip(
-                                selected = t.mode?.lens == l,
-                                onClick = { send(CameraCommand.SetLens(l)) },
-                                label = { Text(n) },
-                                enabled = st.canCommand && !st.isRecording,
-                            )
-                        }
-                    }
-                }
-                Text("Resolución (vídeo 360)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    X3Resolutions.VIDEO.forEach { (v, n) ->
-                        FilterChip(
-                            selected = t.videoResolution == v,
-                            onClick = { send(CameraCommand.SetVideoResolution(v)) },
-                            label = { Text(n) },
-                            enabled = st.canCommand && !st.isRecording,
-                        )
-                    }
-                }
-                Text("Temporizador de foto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0, 3, 5, 10).forEach { s ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { send(CameraCommand.SetSelfTimer(s)) },
-                            label = { Text(if (s == 0) "Off" else "$s s") },
-                            enabled = st.canCommand && !st.isRecording,
-                        )
-                    }
                 }
             }
         }
