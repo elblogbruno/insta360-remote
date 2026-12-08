@@ -107,8 +107,16 @@ class GpsRemoteTransport(
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray,
         ) {
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
-            if (c.uuid == BleUuids.REMOTE_CAMERA_WRITE) session.onCameraWrite(value)
-            else diagnostics.log(LogKind.RX, c.uuid.toString().substring(4, 8), "Escritura", value)
+            if (c.uuid == BleUuids.REMOTE_CAMERA_WRITE) {
+                camera = device
+                session.onCameraWrite(value)
+                if (subscribed?.isCompleted == false) {
+                    diagnostics.log(LogKind.GATT, "server", "La cámara ya escribe en CE81 (enlace activo)")
+                    subscribed?.complete(Unit)
+                }
+            } else {
+                diagnostics.log(LogKind.RX, c.uuid.toString().substring(4, 8), "Escritura", value)
+            }
         }
 
         override fun onCharacteristicReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, c: BluetoothGattCharacteristic) {
@@ -126,7 +134,10 @@ class GpsRemoteTransport(
                 val on = value.isNotEmpty() && value[0].toInt() != 0
                 diagnostics.metrics { it.copy(subscriptions = it.subscriptions + ("CE82" to on)) }
                 diagnostics.log(LogKind.GATT, "server", "La cámara ${if (on) "activa" else "desactiva"} notificaciones CE82")
-                if (on) { session.onSubscribed(); subscribed?.complete(Unit) }
+                if (on && subscribed?.isCompleted == false) {
+                    session.onSubscribed()
+                    subscribed?.complete(Unit)
+                }
             }
         }
 
@@ -154,6 +165,7 @@ class GpsRemoteTransport(
         addService(srv, buildRemoteService())
         addService(srv, buildSecondaryService())
 
+        session.onSubscribed()
         subscribed = CompletableDeferred()
         _link.value = LinkState.ADVERTISING
         applyRemoteAdapterName(manager.adapter)
