@@ -395,10 +395,19 @@ internal fun WatchMainScreen(
                     },
                 )
             } else {
+                val isGpsRemote = settings.connectionMode != dev.i360remote.domain.ConnectionMode.COMPANION &&
+                    settings.transport == TransportKind.GPS_REMOTE
+                val saved = st.target ?: settings.lastCamera
                 DisconnectedCenterAction(
                     st = st,
-                    hasSavedCamera = (st.target ?: settings.lastCamera) != null,
-                    onConnect = { (st.target ?: settings.lastCamera)?.let(graph::connect) ?: onSettings() },
+                    hasSavedCamera = saved != null || isGpsRemote,
+                    onConnect = {
+                        when {
+                            saved != null -> graph.connect(saved)
+                            isGpsRemote -> graph.connect(dev.i360remote.domain.CameraTarget("00:00:00:00:00:00", "GPS Remote"))
+                            else -> onSettings()
+                        }
+                    },
                     onCancel = { graph.disconnect() },
                 )
             }

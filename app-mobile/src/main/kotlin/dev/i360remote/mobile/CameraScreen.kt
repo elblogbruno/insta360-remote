@@ -236,7 +236,17 @@ fun CameraScreen(
                     Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
 
-                if (target == null) {
+                if (target == null && settings.transport == TransportKind.GPS_REMOTE && disconnected) {
+                    Button(
+                        onClick = { graph.connect(dev.i360remote.domain.CameraTarget("00:00:00:00:00:00", "GPS Remote")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Anunciar como GPS Remote")
+                    }
+                } else if (target == null) {
                     FilledTonalButton(
                         onClick = onGoToDevices,
                         modifier = Modifier.fillMaxWidth(),
@@ -244,7 +254,7 @@ fun CameraScreen(
                     ) {
                         Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Añadir cámara en Dispositivos")
+                        Text("Añadir cámara en Equipos")
                     }
                 } else if (disconnected) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {

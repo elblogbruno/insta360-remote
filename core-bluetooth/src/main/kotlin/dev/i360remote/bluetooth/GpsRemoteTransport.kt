@@ -39,6 +39,7 @@ import dev.i360remote.protocol.RemoteProtocolSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,6 +78,7 @@ class GpsRemoteTransport(
     private var notifyChar: BluetoothGattCharacteristic? = null
     @Volatile private var camera: BluetoothDevice? = null
     private val advCallbacks = mutableListOf<AdvertiseCallback>()
+    private var previousAdapterName: String? = null
     private var mirror: Job? = null
     private val notifyLock = Mutex()
     @Volatile private var notifySent: CompletableDeferred<Int>? = null
@@ -154,6 +156,7 @@ class GpsRemoteTransport(
 
         subscribed = CompletableDeferred()
         _link.value = LinkState.ADVERTISING
+        applyRemoteAdapterName(manager.adapter)
         startAdvertising(adv, target)
         diagnostics.log(LogKind.EVENT, "remote", "Esperando a que ${target.name} se conecte al mando emulado")
 
@@ -196,23 +199,71 @@ class GpsRemoteTransport(
     }
 
     /**
-     * Dos anuncios: (1) CE80 + nombre en la respuesta de escaneo, para emparejar desde el menú de la
-     * cámara; (2) la baliza ORBIT conectable, con la que una cámara ya emparejada despierta y se reconecta.
+     * La Insta360 filtra mandos en su menú "Bluetooth Remote" por el nombre "Insta360 GPS Remote"
+     * además del servicio CE80. Cambiamos temporalmente el nombre del adaptador y lo restauramos al parar.
+     */
+    private suspend fun applyRemoteAdapterName(adapter: android.bluetooth.BluetoothAdapter?) {
+        adapter ?: return
+        val current = runCatching { adapter.name }.getOrNull()
+        if (current != null && current != REMOTE_DEVICE_NAME) {
+            if (previousAdapterName == null) previousAdapterName = current
+            val ok = runCatching { adapter.setName(REMOTE_DEVICE_NAME) }.getOrDefault(false)
+            if (ok) {
+                repeat(10) {
+                    if (runCatching { adapter.name }.getOrNull() == REMOTE_DEVICE_NAME) return@repeat
+                    delay(50)
+                }
+            } else {
+                diagnostics.log(LogKind.ERROR, "adv", "Android no permitió cambiar el nombre BT a '$REMOTE_DEVICE_NAME' (sigue siendo '$current')")
+            }
+        }
+        diagnostics.log(LogKind.EVENT, "adv", "Nombre BT para anuncio: '${runCatching { adapter.name }.getOrNull() ?: "?"}'")
+    }
+
+    private fun restoreAdapterName() {
+        val prev = previousAdapterName ?: return
+        previousAdapterName = null
+        runCatching { BleSupport.adapter(context)?.setName(prev) }
+    }
+
+    /**
+     * Dos anuncios: (1) CE80 + nombre "Insta360 GPS Remote" en el paquete principal (28 bytes <= 31),
+     * con respaldo en scanResponse si el nombre local supera el límite; (2) la baliza ORBIT conectable,
+     * con la que una cámara ya emparejada despierta y se reconecta.
      */
     private fun startAdvertising(adv: android.bluetooth.le.BluetoothLeAdvertiser, target: CameraTarget) {
-        fun start(data: AdvertiseData, scan: AdvertiseData?, label: String) {
+        fun start(data: AdvertiseData, scan: AdvertiseData?, label: String, onTooLarge: (() -> Unit)? = null) {
             val cb = object : AdvertiseCallback() {
-                override fun onStartFailure(errorCode: Int) { diagnostics.log(LogKind.ERROR, "adv", "$label: fallo $errorCode") }
+                override fun onStartFailure(errorCode: Int) {
+                    if (errorCode == ADVERTISE_FAILED_DATA_TOO_LARGE && onTooLarge != null) {
+                        diagnostics.log(LogKind.EVENT, "adv", "$label superó 31 bytes; reintentando con nombre en scanResponse")
+                        onTooLarge()
+                    } else {
+                        diagnostics.log(LogKind.ERROR, "adv", "$label: fallo $errorCode")
+                    }
+                }
                 override fun onStartSuccess(settingsInEffect: AdvertiseSettings) { diagnostics.log(LogKind.EVENT, "adv", "$label activo") }
             }
             advCallbacks += cb
             if (scan == null) adv.startAdvertising(wakeAdvertiser.settings, data, cb)
             else adv.startAdvertising(wakeAdvertiser.settings, data, scan, cb)
         }
+        val primaryWithName = AdvertiseData.Builder()
+            .addServiceUuid(ParcelUuid(BleUuids.REMOTE_SERVICE))
+            .setIncludeDeviceName(true)
+            .build()
+        val fallbackData = AdvertiseData.Builder()
+            .addServiceUuid(ParcelUuid(BleUuids.REMOTE_SERVICE))
+            .setIncludeDeviceName(false)
+            .build()
+        val fallbackScan = AdvertiseData.Builder()
+            .setIncludeDeviceName(true)
+            .build()
         start(
-            AdvertiseData.Builder().addServiceUuid(ParcelUuid(BleUuids.REMOTE_SERVICE)).setIncludeDeviceName(false).build(),
-            AdvertiseData.Builder().setIncludeDeviceName(true).build(),
-            "Anuncio de mando (CE80)",
+            data = primaryWithName,
+            scan = null,
+            label = "Anuncio de mando (CE80 + nombre)",
+            onTooLarge = { start(fallbackData, fallbackScan, "Anuncio de mando (CE80 + scanResp)") },
         )
         val suffix = target.serialSuffix
         if (suffix != null && BleSupport.of(context).multipleAdvertising) {
@@ -224,6 +275,11 @@ class GpsRemoteTransport(
         val adv = BleSupport.adapter(context)?.bluetoothLeAdvertiser
         advCallbacks.forEach { cb -> runCatching { adv?.stopAdvertising(cb) } }
         advCallbacks.clear()
+        restoreAdapterName()
+    }
+
+    companion object {
+        const val REMOTE_DEVICE_NAME = "Insta360 GPS Remote"
     }
 
     private suspend fun notifyCamera(value: ByteArray): Boolean = notifyLock.withLock {
