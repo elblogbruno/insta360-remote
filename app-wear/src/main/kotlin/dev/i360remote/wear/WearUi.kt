@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -200,6 +201,15 @@ internal fun WatchMainScreen(
     var pendingModeTarget by remember { mutableStateOf<WatchCaptureMode?>(null) }
     var modeSyncJob by remember { mutableStateOf<Job?>(null) }
     var lastCycleRemoteMs by remember { mutableLongStateOf(0L) }
+    var countdownRemaining by remember { mutableIntStateOf(0) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(Unit) { onDispose { countdownJob?.cancel() } }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdownRemaining = 0
+    }
 
     // Sincronizar con la telemetría de la cámara cuando el usuario no está girando el bisel.
     LaunchedEffect(st.telemetry.mode) {
@@ -375,22 +385,55 @@ internal fun WatchMainScreen(
                     isPhoto = isPhoto,
                     accent = activeMode.accent,
                     busy = st.pendingCommand != null,
+                    countdown = countdownRemaining,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        scope.launch {
-                            // Si había un cambio de modo pendiente del bisel, aplicarlo antes de disparar.
-                            val pending = pendingModeTarget
-                            if (pending != null && modeSyncJob?.isActive == true) {
-                                modeSyncJob?.cancel()
-                                pendingModeTarget = null
-                                if (!st.isRecording) graph.command(pending.toCommand())
+                        if (countdownRemaining > 0) {
+                            cancelCountdown()
+                            return@ShutterButton
+                        }
+                        val timerSecs = if (isPhoto) (st.telemetry.selfTimerSeconds ?: 0) else 0
+                        if (isPhoto && timerSecs > 0) {
+                            countdownJob = scope.launch {
+                                try {
+                                    // Si había un cambio de modo pendiente del bisel, aplicarlo antes de la cuenta atrás.
+                                    val pending = pendingModeTarget
+                                    if (pending != null && modeSyncJob?.isActive == true) {
+                                        modeSyncJob?.cancel()
+                                        pendingModeTarget = null
+                                        graph.command(pending.toCommand())
+                                    }
+                                    for (rem in timerSecs downTo 1) {
+                                        countdownRemaining = rem
+                                        if (settings.vibration) {
+                                            performBezelTick(context) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                        }
+                                        delay(1_000)
+                                    }
+                                    countdownRemaining = 0
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    graph.command(CameraCommand.TakePhoto())
+                                } finally {
+                                    countdownRemaining = 0
+                                    countdownJob = null
+                                }
                             }
-                            val cmd = when {
-                                st.isRecording -> CameraCommand.StopRecording
-                                isPhoto -> CameraCommand.TakePhoto()
-                                else -> CameraCommand.StartRecording
+                        } else {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch {
+                                // Si había un cambio de modo pendiente del bisel, aplicarlo antes de disparar.
+                                val pending = pendingModeTarget
+                                if (pending != null && modeSyncJob?.isActive == true) {
+                                    modeSyncJob?.cancel()
+                                    pendingModeTarget = null
+                                    if (!st.isRecording) graph.command(pending.toCommand())
+                                }
+                                val cmd = when {
+                                    st.isRecording -> CameraCommand.StopRecording
+                                    isPhoto -> CameraCommand.TakePhoto()
+                                    else -> CameraCommand.StartRecording
+                                }
+                                graph.command(cmd)
                             }
-                            graph.command(cmd)
                         }
                     },
                 )
@@ -706,10 +749,12 @@ private fun ShutterButton(
     isPhoto: Boolean,
     accent: Color,
     busy: Boolean,
+    countdown: Int = 0,
     onClick: () -> Unit,
 ) {
     val outerColor by animateColorAsState(
         targetValue = when {
+            countdown > 0 -> SimAmber
             isRecording -> RecRed
             isPhoto -> Color.White
             else -> accent.copy(alpha = 0.85f)
@@ -719,6 +764,7 @@ private fun ShutterButton(
     )
     val innerBg by animateColorAsState(
         targetValue = when {
+            countdown > 0 -> SimAmber
             isRecording -> Color.White
             isPhoto -> Color.White
             else -> RecRed
@@ -744,6 +790,15 @@ private fun ShutterButton(
         contentAlignment = Alignment.Center,
     ) {
         when {
+            countdown > 0 -> {
+                Text(
+                    text = countdown.toString(),
+                    color = Color.Black,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 28.sp,
+                )
+            }
             isRecording -> {
                 // Cuadrado redondeado rojo clásico de STOP.
                 Box(

@@ -52,7 +52,7 @@ object SyncCodec {
                 "conn" to s.connection, "transport" to s.transport, "camera" to s.target?.name, "rec" to t.recording,
                 "recSec" to recordingSeconds, "bat" to t.batteryPercent, "chg" to t.charging, "card" to t.cardState,
                 "free" to t.storageFreeBytes, "total" to t.storageTotalBytes, "photo" to t.mode?.photoSubMode,
-                "video" to t.mode?.videoSubMode, "lens" to t.mode?.lens, "res" to t.videoResolution, "rssi" to t.rssi,
+                "video" to t.mode?.videoSubMode, "lens" to t.mode?.lens, "res" to t.videoResolution, "timer" to t.selfTimerSeconds, "rssi" to t.rssi,
                 "display" to t.remoteDisplay, "gps" to gps, "sats" to sats, "result" to s.lastResult, "t" to now,
             ),
         )
@@ -71,7 +71,7 @@ object SyncCodec {
                 recording = m["rec"]?.toBooleanStrictOrNull(), batteryPercent = m["bat"]?.toIntOrNull(),
                 charging = m["chg"]?.toBooleanStrictOrNull(), cardState = m["card"]?.toIntOrNull(),
                 storageFreeBytes = m["free"]?.toLongOrNull(), storageTotalBytes = m["total"]?.toLongOrNull(),
-                mode = mode, videoResolution = m["res"]?.toIntOrNull(), rssi = m["rssi"]?.toIntOrNull(),
+                mode = mode, videoResolution = m["res"]?.toIntOrNull(), selfTimerSeconds = m["timer"]?.toIntOrNull(), rssi = m["rssi"]?.toIntOrNull(),
                 remoteDisplay = m["display"], cameraRecordingSeconds = m["recSec"]?.toLongOrNull(),
             ),
             recordingSeconds = m["recSec"]?.toLongOrNull(),

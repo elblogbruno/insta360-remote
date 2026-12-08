@@ -179,11 +179,23 @@ class WearActivity : ComponentActivity() {
                 }
                 if (st.canCommand && !st.isRecording) {
                     item {
+                        val timerOptions = listOf(0, 3, 5, 10)
+                        val cur = t.selfTimerSeconds ?: 0
+                        val next = timerOptions[(timerOptions.indexOf(cur) + 1) % timerOptions.size]
                         Button(
-                            onClick = { scope.launch { graph.command(CameraCommand.PowerOff) } },
-                            colors = ButtonDefaults.buttonColors(containerColor = SurfaceMuted, contentColor = Color(0xFFFF8A80)),
+                            onClick = { scope.launch { graph.command(CameraCommand.SetSelfTimer(next)) } },
+                            colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark, contentColor = Color.White),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Apagar cámara") }
+                        ) { Text("Temporizador: ${if (cur == 0) "Off" else "${cur}s"}") }
+                    }
+                    if (!(st.target?.model == "X3" && st.transport == TransportKind.DIRECT_BLE)) {
+                        item {
+                            Button(
+                                onClick = { scope.launch { graph.command(CameraCommand.PowerOff) } },
+                                colors = ButtonDefaults.buttonColors(containerColor = SurfaceMuted, contentColor = Color(0xFFFF8A80)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Apagar cámara") }
+                        }
                     }
                 }
                 if (st.connection != ConnectionState.DISCONNECTED) {
