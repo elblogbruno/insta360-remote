@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.GpsNotFixed
 import androidx.compose.material.icons.rounded.GpsOff
 import androidx.compose.material.icons.rounded.HdrOn
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
@@ -145,12 +147,15 @@ fun CameraScreen(
     graph: AppGraph,
     modifier: Modifier,
     onGoToDevices: () -> Unit = {},
+    onRequestAudioPermission: () -> Unit = {},
 ) {
     val st by graph.session.state.collectAsStateWithLifecycle()
     val gps by graph.gps.status.collectAsStateWithLifecycle()
     val stream by graph.streamer.stats.collectAsStateWithLifecycle()
     val settings by graph.settings.collectAsStateWithLifecycle()
     val transport by graph.session.transport.collectAsStateWithLifecycle()
+    val audio by graph.audioRecorder.state.collectAsStateWithLifecycle()
+    val mics by graph.audioRecorder.mics.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -518,6 +523,84 @@ fun CameraScreen(
             }
             gps.lastFix?.let { f ->
                 KV("Coordenadas", "%.5f, %.5f".format(Locale.US, f.latitude, f.longitude))
+            }
+        }
+
+        // 4b. Audio sincronizado (micrófono del móvil o externo)
+        SectionCard(
+            title = "Audio sincronizado",
+            icon = if (settings.recordAudio) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+            trailing = {
+                StatusPill(
+                    text = when {
+                        audio.recording -> "Grabando"
+                        settings.recordAudio -> "Listo"
+                        else -> "Off"
+                    },
+                    color = when {
+                        audio.recording -> RecRed
+                        settings.recordAudio -> SignalGreen
+                        else -> MaterialTheme.colorScheme.outline
+                    },
+                )
+            },
+        ) {
+            Toggle(
+                label = "Grabar audio al iniciar vídeo",
+                value = settings.recordAudio,
+            ) { on ->
+                if (on && !graph.audioRecorder.hasPermission()) onRequestAudioPermission()
+                scope.launch { graph.settingsStore.update { it.copy(recordAudio = on) } }
+            }
+            if (settings.recordAudio) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Micrófono", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Actualizar",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { graph.audioRecorder.refreshMics() },
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = settings.preferredMicId == null,
+                        onClick = { scope.launch { graph.settingsStore.update { it.copy(preferredMicId = null) } } },
+                        label = { Text("Automático") },
+                        enabled = !audio.recording,
+                    )
+                    mics.forEach { mic ->
+                        FilterChip(
+                            selected = settings.preferredMicId == mic.id,
+                            onClick = { scope.launch { graph.settingsStore.update { it.copy(preferredMicId = mic.id) } } },
+                            label = { Text(mic.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            enabled = !audio.recording,
+                        )
+                    }
+                }
+                if (audio.recording) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            audio.activeMicName ?: "Micrófono",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LinearProgressIndicator(
+                            progress = { audio.amplitude },
+                            modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)),
+                            color = if (audio.amplitude > 0.85f) RecRed else SignalGreen,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
+                }
+                audio.error?.let { err ->
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
         }
 

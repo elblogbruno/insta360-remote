@@ -59,6 +59,11 @@ class MainActivity : ComponentActivity() {
     private val graph by lazy { AppGraph.get(this) }
     private val permissions = ActivityResultContracts.RequestMultiplePermissions()
     private val launcher = registerForActivityResult(permissions) { }
+    private val audioPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun requestAudioPermission() {
+        audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     /** Permisos en primer plano; nunca ACCESS_BACKGROUND_LOCATION. */
     fun requestPermissions() {
@@ -79,11 +84,16 @@ class MainActivity : ComponentActivity() {
     fun share(name: String, mime: String, content: String) {
         val dir = File(cacheDir, "exports").apply { mkdirs() }
         val f = File(dir, name).apply { writeText(content) }
-        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        shareFile(f, mime)
+    }
+
+    /** Comparte un fichero existente (audio .m4a, GPX, CSV). */
+    fun shareFile(file: File, mime: String) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
         startActivity(
             Intent.createChooser(
                 Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                name,
+                file.name,
             ),
         )
     }
@@ -126,10 +136,10 @@ class MainActivity : ComponentActivity() {
         ) { pad ->
             val m = Modifier.padding(pad).background(MaterialTheme.colorScheme.background)
             when (tab) {
-                Tab.CAMERA -> CameraScreen(graph, m, onGoToDevices = { tab = Tab.DEVICES })
+                Tab.CAMERA -> CameraScreen(graph, m, onGoToDevices = { tab = Tab.DEVICES }, onRequestAudioPermission = ::requestAudioPermission)
                 Tab.ACTIVITY -> ActivityScreen(graph, m)
-                Tab.HISTORY -> HistoryScreen(graph, m, ::share)
-                Tab.DEVICES -> DevicesScreen(graph, m, ::requestPermissions)
+                Tab.HISTORY -> HistoryScreen(graph, m, ::share, ::shareFile)
+                Tab.DEVICES -> DevicesScreen(graph, m, ::requestPermissions, ::requestAudioPermission)
                 Tab.DIAGNOSTICS -> DiagnosticsScreen(graph, m, ::share)
             }
         }

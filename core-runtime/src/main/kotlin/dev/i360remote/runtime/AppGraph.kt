@@ -63,6 +63,7 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
     val controller = CameraController(session, elapsed = SystemClock::elapsedRealtime)
     val streamer = TelemetryStreamer(scope, session, gps, elapsed = SystemClock::elapsedRealtime)
     val activity = RecordingSessionManager(scope, session, gps, RoomSessionRecorder(database.dao()))
+    val audioRecorder = SyncedAudioRecorder(context, scope, diagnostics)
     val sync = WearSyncManager(context, scope, diagnostics)
     val scanner = CameraScanner(context)
     private val wake = WakeAdvertiser(context, diagnostics)
@@ -119,7 +120,22 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
                 if (interval == null) gps.stop() else gps.start(interval)
             }
         }
-        if (!isWatch) startPhoneCompanionDuties()
+        if (!isWatch) {
+            startPhoneCompanionDuties()
+            // Audio sincronizado: graba automáticamente el micrófono elegido mientras la cámara graba.
+            scope.launch {
+                activity.activity.map { it.sessionId }.distinctUntilChanged().collect { sid ->
+                    val s = settings.value
+                    if (sid != null && s.recordAudio) audioRecorder.start(sid, s.preferredMicId)
+                    else audioRecorder.stop()
+                }
+            }
+            scope.launch {
+                settings.map { it.recordAudio }.distinctUntilChanged().collect { enabled ->
+                    if (!enabled) audioRecorder.stop()
+                }
+            }
+        }
     }
 
     /** Lado teléfono del Companion Mode: publica estado y ejecuta órdenes del reloj. */

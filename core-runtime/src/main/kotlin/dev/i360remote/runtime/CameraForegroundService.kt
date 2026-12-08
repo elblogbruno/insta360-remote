@@ -35,8 +35,12 @@ class CameraForegroundService : LifecycleService() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Sesión de cámara", NotificationManager.IMPORTANCE_LOW))
         val hasLocation = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasMic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            graph.settings.value.recordAudio &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-            (if (hasLocation) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+            (if (hasLocation) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) or
+            (if (hasMic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
         ServiceCompat.startForeground(this, ID, build(graph.session.state.value), type)
 
         lifecycleScope.launch {
@@ -87,6 +91,7 @@ class CameraForegroundService : LifecycleService() {
         val text = listOfNotNull(
             tel.batteryPercent?.let { "Batería $it%" },
             "GPS ${graph.gps.status.value.quality.name.lowercase()}",
+            "Audio".takeIf { graph.audioRecorder.state.value.recording },
             "${graph.streamer.stats.value.sent} posiciones enviadas".takeIf { st.isRecording },
         ).joinToString(" · ")
         val b = NotificationCompat.Builder(this, CHANNEL)

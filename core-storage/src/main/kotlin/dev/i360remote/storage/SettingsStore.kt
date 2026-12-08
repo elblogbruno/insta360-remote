@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -30,6 +31,8 @@ data class Settings(
     val requestAuthorization: Boolean = true,
     val authorizationId: String = "",
     val logGpsPackets: Boolean = false,
+    val recordAudio: Boolean = false,
+    val preferredMicId: Int? = null,
 )
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -48,6 +51,8 @@ class SettingsStore(private val context: Context, private val defaultMode: Conne
         val auth = booleanPreferencesKey("request_auth")
         val authId = stringPreferencesKey("auth_id")
         val logGps = booleanPreferencesKey("log_gps")
+        val recordAudio = booleanPreferencesKey("record_audio")
+        val preferredMicId = intPreferencesKey("preferred_mic_id")
     }
 
     private fun encode(t: CameraTarget) = "${t.address}|${t.name}"
@@ -68,6 +73,8 @@ class SettingsStore(private val context: Context, private val defaultMode: Conne
         requestAuthorization = p[K.auth] ?: true,
         authorizationId = p[K.authId] ?: "",
         logGpsPackets = p[K.logGps] ?: false,
+        recordAudio = p[K.recordAudio] ?: false,
+        preferredMicId = p[K.preferredMicId],
     )
 
     suspend fun current(): Settings = settings.first()
@@ -101,5 +108,7 @@ class SettingsStore(private val context: Context, private val defaultMode: Conne
         p[K.syncTime] = n.syncCameraTime
         p[K.auth] = n.requestAuthorization
         p[K.logGps] = n.logGpsPackets
+        p[K.recordAudio] = n.recordAudio
+        if (n.preferredMicId != null) p[K.preferredMicId] = n.preferredMicId else p.remove(K.preferredMicId)
     }
 }

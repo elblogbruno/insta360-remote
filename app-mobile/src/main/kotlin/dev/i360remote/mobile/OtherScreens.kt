@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Route
@@ -193,7 +194,12 @@ fun ActivityScreen(graph: AppGraph, modifier: Modifier) {
 // ---------------------------------------------------------------- Historial
 
 @Composable
-fun HistoryScreen(graph: AppGraph, modifier: Modifier, share: (String, String, String) -> Unit) {
+fun HistoryScreen(
+    graph: AppGraph,
+    modifier: Modifier,
+    share: (String, String, String) -> Unit,
+    shareFile: (java.io.File, String) -> Unit = { _, _ -> },
+) {
     val dao = graph.database.dao()
     val sessions by dao.sessions().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -207,12 +213,13 @@ fun HistoryScreen(graph: AppGraph, modifier: Modifier, share: (String, String, S
                 EmptyState(
                     icon = Icons.Rounded.History,
                     title = "Sin sesiones grabadas",
-                    subtitle = "Tus recorridos GPS aparecerán aquí automáticamente cada vez que grabes con la Insta360, listos para exportar a GPX o CSV.",
+                    subtitle = "Tus recorridos GPS y audios sincronizados aparecerán aquí automáticamente cada vez que grabes con la Insta360.",
                 )
             }
         }
         items(sessions, key = { it.id }) { s ->
             val durationSec = s.endUtc?.let { (it - s.startUtc) / 1000 }
+            val audioFile = remember(s.id) { graph.audioRecorder.fileForSession(s.id) }
             SectionCard(
                 title = s.cameraName ?: "Insta360",
                 icon = Icons.Rounded.Route,
@@ -233,12 +240,23 @@ fun HistoryScreen(graph: AppGraph, modifier: Modifier, share: (String, String, S
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("${s.points} puntos GPS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${s.points} pts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         val base = "sesion_${s.id}"
+                        if (audioFile != null) {
+                            FilledTonalButton(
+                                onClick = { shareFile(audioFile, "audio/mp4") },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Audio", fontSize = 12.sp)
+                            }
+                        }
                         FilledTonalButton(
                             onClick = { scope.launch { share("$base.gpx", "application/gpx+xml", TrackExporter.gpx(s, dao.points(s.id))) } },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp),
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -247,12 +265,19 @@ fun HistoryScreen(graph: AppGraph, modifier: Modifier, share: (String, String, S
                         }
                         FilledTonalButton(
                             onClick = { scope.launch { share("$base.csv", "text/csv", TrackExporter.csv(dao.points(s.id))) } },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp),
                         ) {
                             Text("CSV", fontSize = 12.sp)
                         }
-                        IconButton(onClick = { scope.launch { dao.delete(s.id) } }) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    graph.audioRecorder.deleteForSession(s.id)
+                                    dao.delete(s.id)
+                                }
+                            },
+                        ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar sesión", tint = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -266,8 +291,15 @@ fun HistoryScreen(graph: AppGraph, modifier: Modifier, share: (String, String, S
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DevicesScreen(graph: AppGraph, modifier: Modifier, requestPermissions: () -> Unit) {
+fun DevicesScreen(
+    graph: AppGraph,
+    modifier: Modifier,
+    requestPermissions: () -> Unit,
+    requestAudioPermission: () -> Unit = {},
+) {
     val settings by graph.settings.collectAsStateWithLifecycle()
+    val mics by graph.audioRecorder.mics.collectAsStateWithLifecycle()
+    val audio by graph.audioRecorder.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val found = remember { mutableStateListOf<ScannedCamera>() }
     var scanJob by remember { mutableStateOf<Job?>(null) }
@@ -407,6 +439,48 @@ fun DevicesScreen(graph: AppGraph, modifier: Modifier, requestPermissions: () ->
             Toggle("Reconexión automática", settings.autoReconnect) { v -> update { it.copy(autoReconnect = v) } }
             Toggle("Sincronizar hora de la cámara", settings.syncCameraTime) { v -> update { it.copy(syncCameraTime = v) } }
             Toggle("Solicitar autorización (push)", settings.requestAuthorization) { v -> update { it.copy(requestAuthorization = v) } }
+        }
+
+        // Audio sincronizado
+        SectionCard(
+            title = "Audio sincronizado",
+            icon = Icons.Rounded.Mic,
+            trailing = {
+                Text(
+                    "Actualizar",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { graph.audioRecorder.refreshMics() },
+                )
+            },
+        ) {
+            Toggle("Grabar audio del móvil al grabar vídeo", settings.recordAudio) { on ->
+                if (on && !graph.audioRecorder.hasPermission()) requestAudioPermission()
+                update { it.copy(recordAudio = on) }
+            }
+            Text("Micrófono de entrada", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = settings.preferredMicId == null,
+                    onClick = { update { it.copy(preferredMicId = null) } },
+                    label = { Text("Automático") },
+                    enabled = !audio.recording,
+                )
+                mics.forEach { mic ->
+                    FilterChip(
+                        selected = settings.preferredMicId == mic.id,
+                        onClick = { update { it.copy(preferredMicId = mic.id) } },
+                        label = { Text(mic.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        enabled = !audio.recording,
+                    )
+                }
+            }
+            Text(
+                "Graba en AAC 48 kHz (.m4a) y se guarda junto al GPX/CSV en Historial para sincronizarlo en edición.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // GPS
