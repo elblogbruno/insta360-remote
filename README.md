@@ -1,77 +1,94 @@
-# Insta360 Remote — Android y Wear OS
+# Insta360 Remote — Android & Wear OS
 
-Controla una **Insta360 X3** por Bluetooth LE desde el teléfono o el reloj e incrusta en el vídeo
-el **GPS del propio dispositivo**, sustituyendo al GPS Smart Remote oficial.
+**English** | [Español](README.es.md)
 
-> **Estado:** compila y pasa las pruebas, pero **aún no se ha validado sobre una X3 física**.
-> Sigue [docs/VALIDATION.md](docs/VALIDATION.md) antes de confiar en una grabación importante.
+Control an **Insta360 X3** (and compatible Insta360 cameras) over Bluetooth LE from your Android phone or Wear OS smartwatch, and embed real-time **device GPS telemetry** directly into your videos — replacing the official Insta360 GPS Smart Remote.
 
-## Qué hace
+## Screenshots
 
-- **Control:**
-  - Grabar y detener con confirmación real de la cámara: nunca reenvía un comando dudoso.
-  - Foto con posición, modo de vídeo y foto, lente 360° o única, resolución y FPS, temporizador.
-  - Apagar, y encender por BLE (Wake-on-BLE).
-- **Telemetría:** batería, almacenamiento, modo actual, tiempo de grabación de la cámara, señal BT y reconexión automática.
-- **GPS:**
-  - Posiciones GNSS reales (`LocationManager`, con satélites) enviadas a la cámara durante la grabación.
-  - Preadquisición antes de grabar, calidad visible y descarte de posiciones obsoletas.
-  - Funciona con la pantalla apagada (servicio en primer plano). Exporta GPX y CSV.
-- **Modos de conexión:**
-  - Teléfono directo.
-  - Reloj directo.
-  - Companion: el reloj manda y el teléfono mantiene BLE y GPS.
-  - Traspaso entre dispositivos sin detener la grabación.
-- **Wear OS:** interfaz OLED, botón REC grande, hápticos, corona giratoria, Tile, complicación, Ongoing Activity y modo ambiente.
-- **Diagnóstico:** registro hex, eventos GATT, MTU, suscripciones, frecuencia GPS, latencias, exportación y consola de desarrollo.
-- **Simulación:** solo si el usuario la elige, con una franja **SIMULACIÓN** permanente.
+### Wear OS (Galaxy Watch 4 Classic — Rotating Bezel Mode Dial)
 
-## Arquitectura
+| Video Mode (`REC`) | Photo Mode (`HDR`) | Telemetry |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/wear-video.png" alt="Wear OS Video Mode" width="220" /> | <img src="docs/screenshots/wear-main.png" alt="Wear OS Photo HDR Mode" width="220" /> | <img src="docs/screenshots/wear-telemetry.png" alt="Wear OS Telemetry" width="220" /> |
 
-Se usa el **control directo BE80** (Android como central), con órdenes explícitas y estado
-consultable. La **emulación del GPS Remote (CE80)** queda como alternativa y para el encendido.
-La justificación y las fuentes están en [docs/PROTOCOL.md](docs/PROTOCOL.md).
+### Android Mobile App
+
+<p align="center">
+  <img src="docs/screenshots/mobile-camera.png" alt="Android Mobile Camera Screen" width="280" />
+</p>
+
+## Features
+
+- **Camera Control:**
+  - Start/stop recording with real camera state confirmation (never blindly retries an ambiguous command).
+  - Capture photos with embedded GPS coordinates, switch video/photo sub-modes, lens (360° / single lens where supported), resolution & FPS, and self-timer.
+  - Power off and **Wake-on-BLE** to turn the camera on remotely.
+- **Live Telemetry:** Battery level, free storage, current capture mode, camera recording timer, Bluetooth RSSI, and automatic reconnection with backoff.
+- **Real GNSS / GPS Streaming:**
+  - Streams live GNSS fixes (`LocationManager`, with satellite count and accuracy) to the camera during recording.
+  - Pre-acquires GPS lock before recording, displays signal quality, and discards stale fixes.
+  - Runs reliably with the screen off via a foreground service. Exports tracks to **GPX** and **CSV**.
+- **Connection Modes:**
+  - **Phone Direct:** Android phone connects directly to the camera over BLE.
+  - **Watch Direct:** Wear OS watch connects directly to the camera using the watch's built-in GPS.
+  - **Companion Mode:** Watch controls the camera while the phone maintains the BLE link and GPS stream.
+  - Seamless handoff between phone and watch without stopping an active recording.
+- **Wear OS Native Experience:**
+  - Round-screen OLED UI with a **perimeter mode ring** controlled by the **rotating bezel / crown** (tested on Galaxy Watch 4 Classic) with haptic ticks.
+  - Adaptive shutter button (`REC` / `STOP` / `Photo`), Wear OS Tile, watch-face complication, Ongoing Activity, and burn-in-safe Ambient Mode.
+- **Diagnostics & Simulation:**
+  - Hex packet logs, GATT events, MTU, GPS stream rate, latencies, log export, and a raw BLE developer console.
+  - Optional **Simulation Mode** (only when explicitly enabled by the user, with a persistent `SIM` indicator).
+
+## Architecture
+
+The app defaults to **Direct BLE control (`BE80`)** (Android as GATT central), enabling explicit commands and queryable camera state. **GPS Remote emulation (`CE80`)** is also included as an alternative transport and for Wake-on-BLE. See [docs/PROTOCOL.md](docs/PROTOCOL.md) for protocol details and references.
 
 ```
 app-mobile ─┐                         ┌─ core-bluetooth  (DirectBleTransport, GpsRemoteTransport, WakeAdvertiser, CameraScanner)
             ├─ core-runtime (AppGraph,├─ core-location   (AndroidGpsTelemetryProvider)
-app-wear  ──┘  servicio en 1er plano) ├─ core-storage    (Room, DataStore, GPX/CSV)
+app-wear  ──┘  foreground service)    ├─ core-storage    (Room, DataStore, GPX/CSV)
                                       ├─ core-sync       (WearSyncManager, CompanionTransport, SyncCodec)
-                                      └─ core-protocol ── core-domain  (JVM puro, sin Android)
+                                      └─ core-protocol ── core-domain  (pure JVM, no Android dependency)
                                                   core-testing (MockCameraTransport)
 ```
 
-- **`core-domain`:** `CameraController` (un comando en vuelo, sin *toggles* a ciegas, confirmación sin reenvío), `CameraSessionManager` (máquina de estados y reconexión con *backoff*), `TelemetryStreamer`, `RecordingSessionManager` y `ConnectionDiagnostics`.
-- **`core-protocol`:** tramas, protobuf a mano, `CameraCommandEncoder`, `CameraResponseDecoder` y `GpsPacketEncoder`, más las sesiones `DirectProtocolSession` y `RemoteProtocolSession`, que se pueden probar sin Bluetooth.
+- **`core-domain`:** `CameraController` (single in-flight command, no blind toggles, confirmation without blind retries), `CameraSessionManager` (explicit state machine + backoff reconnection), `TelemetryStreamer`, `RecordingSessionManager`, and `ConnectionDiagnostics`.
+- **`core-protocol`:** Packet framing, hand-written protobuf codec, `CameraCommandEncoder`, `CameraResponseDecoder`, `GpsPacketEncoder`, plus `DirectProtocolSession` and `RemoteProtocolSession` fully unit-testable without Bluetooth hardware.
 
-## Compilar
+## Building
 
-Requisitos: JDK 17 y Android SDK 36 (Android Studio Narwhal o posterior).
+Requirements: **JDK 17** and **Android SDK 36** (Android Studio Narwhal or newer).
 
+```bash
+./gradlew test               # JVM unit tests (protocol, domain, sync, GPX/CSV export)
+./gradlew assembleDebug      # Debug APKs for app-mobile and app-wear
+./gradlew assembleRelease    # R8-minified APKs (~3–4 MB)
 ```
-./gradlew test               # 38 pruebas JVM (protocolo, dominio, sincronización, exportación)
-./gradlew assembleDebug      # app-mobile y app-wear (debug)
-./gradlew assembleRelease    # APK reducidos con R8 (~3–4 MB)
-```
 
-| APK | Ruta |
+| APK | Path |
 |---|---|
-| Teléfono | `app-mobile/build/outputs/apk/{debug,release}/` |
-| Reloj | `app-wear/build/outputs/apk/{debug,release}/` |
+| Phone | `app-mobile/build/outputs/apk/{debug,release}/` |
+| Watch | `app-wear/build/outputs/apk/{debug,release}/` |
 
-Ambas apps comparten `applicationId = dev.i360remote`, requisito de la Data Layer de Wear OS.
-Instala el APK del reloj con `adb -s <reloj> install app-wear-release.apk`.
+Both apps share `applicationId = dev.i360remote` (required by the Wear OS Data Layer).  
+Install on Wear OS via ADB:
 
-## Primer uso
+```bash
+adb -s <watch-device> install -r app-wear/build/outputs/apk/debug/app-wear-debug.apk
+```
 
-1. Concede los permisos: Bluetooth cercano, ubicación precisa y notificaciones. **No** se pide ubicación en segundo plano.
-2. Ve a *Dispositivos → Buscar* con la cámara encendida, añade la `X3 XXXXXX` y pulsa *Conectar*.
-3. En la pestaña *Cámara*, espera la calidad GPS *Buena* y pulsa **REC**.
+## Quick Start
 
-## Documentación
+1. Grant permissions: Nearby Bluetooth devices, precise location, and notifications (background location is **not** required).
+2. Turn on your camera, go to **Devices → Scan**, add your `X3 XXXXXX`, and tap **Connect**.
+3. On the watch, rotate the bezel/crown to switch between **Video, Video HDR, Timelapse, Bullet Time, Photo, Photo HDR, and Night**, then press the center shutter button.
 
-- [PROTOCOL.md](docs/PROTOCOL.md): protocolo, fuentes y elección de arquitectura.
-- [COMPATIBILITY.md](docs/COMPATIBILITY.md): qué está verificado y dónde.
-- [VALIDATION.md](docs/VALIDATION.md): protocolo de validación física en 10 pasos.
-- [DEBUGGING.md](docs/DEBUGGING.md): depuración BLE.
-- [LIMITATIONS.md](docs/LIMITATIONS.md): limitaciones conocidas.
+## Documentation
+
+- [PROTOCOL.md](docs/PROTOCOL.md) — BLE protocol details, sources, and architecture rationale.
+- [COMPATIBILITY.md](docs/COMPATIBILITY.md) — Feature verification matrix across models.
+- [VALIDATION.md](docs/VALIDATION.md) — 10-step physical hardware validation checklist.
+- [DEBUGGING.md](docs/DEBUGGING.md) — BLE debugging guide.
+- [LIMITATIONS.md](docs/LIMITATIONS.md) — Known protocol and hardware limitations.
