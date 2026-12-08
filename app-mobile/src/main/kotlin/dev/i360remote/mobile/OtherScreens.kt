@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -203,6 +204,17 @@ fun HistoryScreen(
     val dao = graph.database.dao()
     val sessions by dao.sessions().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val audioPlayer = rememberHistoryAudioPlayer()
+    var gpxViewer by remember { mutableStateOf<Pair<dev.i360remote.storage.SessionEntity, List<dev.i360remote.storage.TrackPointEntity>>?>(null) }
+
+    gpxViewer?.let { (session, pts) ->
+        GpxViewerDialog(
+            session = session,
+            points = pts,
+            onShareGpx = { share("sesion_${session.id}.gpx", "application/gpx+xml", TrackExporter.gpx(session, pts)) },
+            onDismiss = { gpxViewer = null },
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -235,6 +247,14 @@ fun HistoryScreen(
                     MetricTile("Duración", hms(durationSec), Icons.Rounded.Timer, Modifier.weight(1f), accent = BrandBlue)
                     MetricTile("Distancia", "%.2f km".format(Locale.US, s.distanceM / 1000), Icons.Rounded.Explore, Modifier.weight(1f), accent = SignalGreen)
                 }
+                if (audioFile != null) {
+                    InlineAudioPlayerRow(
+                        sessionId = s.id,
+                        file = audioFile,
+                        player = audioPlayer,
+                        onShare = { shareFile(audioFile, "audio/mp4") },
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -243,16 +263,14 @@ fun HistoryScreen(
                     Text("${s.points} pts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         val base = "sesion_${s.id}"
-                        if (audioFile != null) {
-                            FilledTonalButton(
-                                onClick = { shareFile(audioFile, "audio/mp4") },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Audio", fontSize = 12.sp)
-                            }
+                        FilledTonalButton(
+                            onClick = { scope.launch { gpxViewer = s to dao.points(s.id) } },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Ver GPX", fontSize = 12.sp)
                         }
                         FilledTonalButton(
                             onClick = { scope.launch { share("$base.gpx", "application/gpx+xml", TrackExporter.gpx(s, dao.points(s.id))) } },
@@ -272,6 +290,7 @@ fun HistoryScreen(
                         }
                         IconButton(
                             onClick = {
+                                if (audioPlayer.activeSessionId == s.id) audioPlayer.stop()
                                 scope.launch {
                                     graph.audioRecorder.deleteForSession(s.id)
                                     dao.delete(s.id)

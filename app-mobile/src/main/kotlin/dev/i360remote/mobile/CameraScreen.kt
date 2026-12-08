@@ -69,6 +69,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -156,6 +157,15 @@ fun CameraScreen(
     val transport by graph.session.transport.collectAsStateWithLifecycle()
     val audio by graph.audioRecorder.state.collectAsStateWithLifecycle()
     val mics by graph.audioRecorder.mics.collectAsStateWithLifecycle()
+
+    DisposableEffect(settings.recordAudio, settings.preferredMicId) {
+        if (settings.recordAudio && graph.audioRecorder.hasPermission()) {
+            graph.audioRecorder.startMonitor(settings.preferredMicId)
+        } else {
+            graph.audioRecorder.stopMonitor()
+        }
+        onDispose { graph.audioRecorder.stopMonitor() }
+    }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -553,6 +563,14 @@ fun CameraScreen(
                 scope.launch { graph.settingsStore.update { it.copy(recordAudio = on) } }
             }
             if (settings.recordAudio) {
+                // Vúmetro en tiempo real (monitorización previa y durante la grabación)
+                MicLevelMeter(
+                    level = audio.amplitude,
+                    micName = audio.activeMicName ?: mics.firstOrNull { it.id == settings.preferredMicId }?.label ?: "Automático",
+                    isRecording = audio.recording,
+                    hasPermission = graph.audioRecorder.hasPermission(),
+                    onGrantPermission = onRequestAudioPermission,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -580,21 +598,6 @@ fun CameraScreen(
                             onClick = { scope.launch { graph.settingsStore.update { it.copy(preferredMicId = mic.id) } } },
                             label = { Text(mic.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             enabled = !audio.recording,
-                        )
-                    }
-                }
-                if (audio.recording) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            audio.activeMicName ?: "Micrófono",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        LinearProgressIndicator(
-                            progress = { audio.amplitude },
-                            modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)),
-                            color = if (audio.amplitude > 0.85f) RecRed else SignalGreen,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         )
                     }
                 }
@@ -797,6 +800,78 @@ private fun MobileShutterButton(
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp,
             )
+        }
+    }
+}
+
+@Composable
+private fun MicLevelMeter(
+    level: Float,
+    micName: String,
+    isRecording: Boolean,
+    hasPermission: Boolean,
+    onGrantPermission: () -> Unit,
+) {
+    if (!hasPermission) {
+        FilledTonalButton(
+            onClick = onGrantPermission,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Conceder permiso de micrófono")
+        }
+        return
+    }
+    val segments = 24
+    val lit = (level * segments).toInt().coerceIn(0, segments)
+    val pct = (level * 100).toInt().coerceIn(0, 100)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (isRecording) "REC · $micName" else "Nivel · $micName",
+                fontSize = 11.sp,
+                color = if (isRecording) RecRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "$pct%",
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    pct >= 85 -> RecRed
+                    pct >= 65 -> SimAmber
+                    else -> SignalGreen
+                },
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            for (i in 0 until segments) {
+                val active = i < lit
+                val segColor = when {
+                    i >= (segments * 0.84f).toInt() -> RecRed
+                    i >= (segments * 0.62f).toInt() -> SimAmber
+                    else -> SignalGreen
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (active) segColor else MaterialTheme.colorScheme.surfaceVariant),
+                )
+            }
         }
     }
 }

@@ -1,17 +1,21 @@
 package dev.i360remote.runtime
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import androidx.core.content.ContextCompat
 import dev.i360remote.domain.ConnectionDiagnostics
 import dev.i360remote.domain.LogKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.ln
 
 data class MicDevice(
@@ -31,6 +36,7 @@ data class MicDevice(
 
 data class AudioRecorderState(
     val recording: Boolean = false,
+    val monitoring: Boolean = false,
     val activeMicName: String? = null,
     val amplitude: Float = 0f,
     val lastFileName: String? = null,
@@ -39,7 +45,7 @@ data class AudioRecorderState(
 
 /**
  * Graba audio AAC (48 kHz, 128 kbps, .m4a) sincronizado con las sesiones de grabación de la cámara,
- * permitiendo elegir el micrófono de entrada (integrado, USB-C, cable o Bluetooth).
+ * permite elegir el micrófono de entrada y ofrece monitorización en vivo del nivel de entrada.
  */
 class SyncedAudioRecorder(
     private val context: Context,
@@ -57,6 +63,9 @@ class SyncedAudioRecorder(
 
     private var recorder: MediaRecorder? = null
     private var meterJob: Job? = null
+    private var monitorJob: Job? = null
+    private var monitorWanted = false
+    private var monitorMicId: Int? = null
     private var usedBtComm = false
     private var currentFile: File? = null
 
@@ -76,7 +85,6 @@ class SyncedAudioRecorder(
     fun refreshMics() {
         val raw = audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS).orEmpty()
         val filtered = raw.filter { it.type in SUPPORTED_INPUT_TYPES }
-        // Evitar duplicados visuales del mismo tipo+nombre manteniendo el primer id.
         val seen = mutableSetOf<Pair<Int, String>>()
         _mics.value = filtered.mapNotNull { info ->
             val typeLabel = typeLabelOf(info.type)
@@ -104,9 +112,96 @@ class SyncedAudioRecorder(
         File(audioDir, "sesion_${sessionId}.m4a").delete()
     }
 
+    /** Activa la lectura en vivo del nivel del micrófono seleccionado (sin grabar a disco). */
+    @Synchronized
+    fun startMonitor(preferredMicId: Int?) {
+        monitorWanted = true
+        monitorMicId = preferredMicId
+        if (recorder != null) return // Mientras graba, el nivel lo da MediaRecorder.
+        launchMonitorLocked(preferredMicId)
+    }
+
+    @Synchronized
+    fun stopMonitor() {
+        monitorWanted = false
+        stopMonitorJobLocked()
+        if (recorder == null) {
+            _state.value = _state.value.copy(monitoring = false, amplitude = 0f)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun launchMonitorLocked(preferredMicId: Int?) {
+        stopMonitorJobLocked()
+        if (!hasPermission()) return
+
+        val targetInfo = preferredMicId?.let { id ->
+            audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull { it.id == id }
+        }
+        val micLabel = targetInfo?.let { info ->
+            _mics.value.firstOrNull { it.id == info.id }?.label ?: typeLabelOf(info.type)
+        } ?: "Automático"
+
+        monitorJob = scope.launch(Dispatchers.IO) {
+            val sampleRate = 16_000
+            val minBuf = AudioRecord.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            ).coerceAtLeast(2048)
+
+            var ar: AudioRecord? = null
+            try {
+                val source = if (targetInfo?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                } else {
+                    MediaRecorder.AudioSource.MIC
+                }
+                ar = AudioRecord(source, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf)
+                if (targetInfo != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    ar.preferredDevice = targetInfo
+                }
+                if (ar.state != AudioRecord.STATE_INITIALIZED) return@launch
+                ar.startRecording()
+                _state.value = _state.value.copy(monitoring = true, activeMicName = micLabel, error = null)
+
+                val buf = ShortArray(1024)
+                var smoothed = 0f
+                while (isActive) {
+                    val read = ar.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        var peak = 0
+                        for (i in 0 until read) {
+                            val a = abs(buf[i].toInt())
+                            if (a > peak) peak = a
+                        }
+                        val rawLevel = if (peak <= 80) 0f else (ln(1.0 + peak) / ln(32768.0)).toFloat().coerceIn(0f, 1f)
+                        smoothed = smoothed * 0.45f + rawLevel * 0.55f
+                        if (recorder == null) {
+                            _state.value = _state.value.copy(monitoring = true, activeMicName = micLabel, amplitude = smoothed)
+                        }
+                    } else {
+                        delay(40)
+                    }
+                }
+            } catch (_: Exception) {
+                // Si otro proceso ocupa el micrófono, fallar silenciosamente en el monitor.
+            } finally {
+                runCatching { ar?.stop() }
+                runCatching { ar?.release() }
+            }
+        }
+    }
+
+    private fun stopMonitorJobLocked() {
+        monitorJob?.cancel()
+        monitorJob = null
+    }
+
     @Synchronized
     fun start(sessionId: Long?, preferredMicId: Int?) {
         if (recorder != null) return
+        stopMonitorJobLocked()
         if (!hasPermission()) {
             val msg = "Falta el permiso de micrófono (RECORD_AUDIO)"
             _state.value = AudioRecorderState(error = msg)
@@ -144,17 +239,16 @@ class SyncedAudioRecorder(
             r.prepare()
             r.start()
             recorder = r
-            _state.value = AudioRecorderState(recording = true, activeMicName = micLabel, amplitude = 0f, lastFileName = outFile.name)
+            _state.value = AudioRecorderState(recording = true, monitoring = false, activeMicName = micLabel, amplitude = 0f, lastFileName = outFile.name)
             diagnostics.log(LogKind.EVENT, "audio", "Grabando audio ($micLabel) -> ${outFile.name}")
 
             meterJob?.cancel()
             meterJob = scope.launch {
                 while (isActive) {
                     val amp = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
-                    // Escala logarítmica suave 0..1 para el vúmetro.
                     val level = if (amp <= 0) 0f else (ln(1.0 + amp) / ln(32768.0)).toFloat().coerceIn(0f, 1f)
                     _state.value = _state.value.copy(amplitude = level)
-                    delay(120)
+                    delay(100)
                 }
             }
         } catch (e: Exception) {
@@ -172,6 +266,7 @@ class SyncedAudioRecorder(
         val ok = saved != null && saved.exists() && saved.length() > 0L
         if (ok) diagnostics.log(LogKind.EVENT, "audio", "Audio guardado: ${saved!!.name} (${saved.length() / 1024} KB)")
         _state.value = AudioRecorderState(recording = false, lastFileName = if (ok) saved?.name else null)
+        if (monitorWanted) launchMonitorLocked(monitorMicId)
     }
 
     private fun enableBluetoothRouteIfNeeded(target: AudioDeviceInfo?) {
