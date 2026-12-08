@@ -104,7 +104,7 @@ class WearSyncManager(
     }
 
     /** Pide al otro dispositivo que suelte la cámara. true si la ha soltado (o no había nadie). */
-    suspend fun requestOwnership(timeoutMs: Long = 8_000): Boolean {
+    suspend fun requestOwnership(timeoutMs: Long = 1_200): Boolean {
         val targets = connectedNodes()
         if (targets.isEmpty()) return true
         val d = CompletableDeferred<Unit>().also { pendingRelease = it }
