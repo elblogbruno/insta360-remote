@@ -9,22 +9,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import dev.i360remote.runtime.AppGraph
 import java.io.File
@@ -44,11 +48,11 @@ class MobileApp : Application() {
 }
 
 private enum class Tab(val title: String, val icon: ImageVector) {
-    CAMERA("Cámara", Icons.Filled.PhotoCamera),
-    ACTIVITY("Actividad", Icons.Filled.Route),
-    HISTORY("Historial", Icons.Filled.History),
-    DEVICES("Dispositivos", Icons.Filled.Devices),
-    DIAGNOSTICS("Diagnóstico", Icons.Filled.BugReport),
+    CAMERA("Cámara", Icons.Rounded.PhotoCamera),
+    ACTIVITY("Actividad", Icons.Rounded.Route),
+    HISTORY("Historial", Icons.Rounded.History),
+    DEVICES("Equipos", Icons.Rounded.Devices),
+    DIAGNOSTICS("Logs", Icons.Rounded.BugReport),
 }
 
 class MainActivity : ComponentActivity() {
@@ -60,9 +64,12 @@ class MainActivity : ComponentActivity() {
     fun requestPermissions() {
         val list = buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_ADVERTISE)
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                add(Manifest.permission.BLUETOOTH_ADVERTISE)
             }
-            add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         launcher.launch(list.toTypedArray())
@@ -85,24 +92,41 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (graph.bleSupport().missingPermissions.isNotEmpty()) requestPermissions()
-        setContent { MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) { Root() } }
+        setContent { Insta360MobileTheme { Root() } }
     }
 
     @Composable
     private fun Root() {
         var tab by rememberSaveable { mutableStateOf(Tab.CAMERA) }
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon, null) }, label = { Text(t.title) })
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                icon = { Icon(t.icon, contentDescription = t.title) },
+                                label = { Text(t.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                ),
+                            )
+                        }
                     }
                 }
             },
         ) { pad ->
-            val m = Modifier.padding(pad)
+            val m = Modifier.padding(pad).background(MaterialTheme.colorScheme.background)
             when (tab) {
-                Tab.CAMERA -> CameraScreen(graph, m)
+                Tab.CAMERA -> CameraScreen(graph, m, onGoToDevices = { tab = Tab.DEVICES })
                 Tab.ACTIVITY -> ActivityScreen(graph, m)
                 Tab.HISTORY -> HistoryScreen(graph, m, ::share)
                 Tab.DEVICES -> DevicesScreen(graph, m, ::requestPermissions)

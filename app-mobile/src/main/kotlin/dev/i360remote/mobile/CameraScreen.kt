@@ -1,25 +1,70 @@
 package dev.i360remote.mobile
 
+import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothConnected
+import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.Camera
+import androidx.compose.material.icons.rounded.FilterHdr
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.GpsOff
+import androidx.compose.material.icons.rounded.HdrOn
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material.icons.rounded.Timelapse
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,17 +75,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.os.SystemClock
 import dev.i360remote.domain.CameraCommand
-import dev.i360remote.domain.CameraMode
 import dev.i360remote.domain.CameraStatus
+import dev.i360remote.domain.ConnectionState
 import dev.i360remote.domain.GpsQuality
 import dev.i360remote.domain.Lens
+import dev.i360remote.domain.TransportKind
 import dev.i360remote.domain.X3Resolutions
 import dev.i360remote.runtime.AppGraph
 import dev.i360remote.runtime.CameraForegroundService
@@ -48,164 +99,618 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-val RecRed = Color(0xFFE53935)
-
-@Composable
-fun SimulationBanner(st: CameraStatus) {
-    if (!st.simulated) return
-    Text(
-        "SIMULACIÓN — no hay cámara real",
-        color = Color.Black, fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth().background(Color(0xFFFFC107)).padding(8.dp),
-    )
-}
-
-@Composable
-fun Section(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            content()
-        }
-    }
-}
-
-@Composable
-fun KV(k: String, v: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Text(k, style = MaterialTheme.typography.bodyMedium)
-    Text(v, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-}
-
 fun hms(sec: Long?) = sec?.let { "%02d:%02d:%02d".format(it / 3600, it / 60 % 60, it % 60) } ?: "--:--:--"
 fun gb(bytes: Long?) = bytes?.let { "%.1f GB".format(Locale.US, it / 1e9) } ?: "—"
+
 fun gpsLabel(q: GpsQuality) = when (q) {
     GpsQuality.NO_PERMISSION -> "Sin permiso"
     GpsQuality.DISABLED -> "Apagado"
     GpsQuality.SEARCHING -> "Buscando"
     GpsQuality.POOR -> "Débil"
     GpsQuality.GOOD -> "Bueno"
-    GpsQuality.EXCELLENT -> "Excelente"
-    GpsQuality.STALE -> "Sin señal reciente"
+    GpsQuality.EXCELLENT -> "Óptimo"
+    GpsQuality.STALE -> "Sin señal"
 }
+
+fun gpsColor(q: GpsQuality) = when (q) {
+    GpsQuality.GOOD, GpsQuality.EXCELLENT -> SignalGreen
+    GpsQuality.POOR, GpsQuality.SEARCHING -> SimAmber
+    else -> Color(0xFFFF6B6B)
+}
+
+private data class MobileCaptureMode(
+    val label: String,
+    val isPhoto: Boolean,
+    val subMode: Int,
+    val icon: ImageVector,
+    val accent: Color,
+) {
+    fun toCommand(): CameraCommand =
+        if (isPhoto) CameraCommand.SetPhotoSubMode(subMode) else CameraCommand.SetVideoSubMode(subMode)
+}
+
+private val MOBILE_MODES = listOf(
+    MobileCaptureMode("Vídeo", false, 0, Icons.Rounded.Videocam, RecRed),
+    MobileCaptureMode("HDR", false, 3, Icons.Rounded.HdrOn, Color(0xFFFF7043)),
+    MobileCaptureMode("Timelapse", false, 2, Icons.Rounded.Timelapse, SimAmber),
+    MobileCaptureMode("Bullet", false, 1, Icons.Rounded.SlowMotionVideo, Color(0xFFCE93D8)),
+    MobileCaptureMode("Foto", true, 0, Icons.Rounded.PhotoCamera, PhotoCyan),
+    MobileCaptureMode("Foto HDR", true, 1, Icons.Rounded.FilterHdr, Color(0xFF26C6DA)),
+    MobileCaptureMode("Noche", true, 4, Icons.Rounded.Bedtime, Color(0xFF9575CD)),
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CameraScreen(graph: AppGraph, modifier: Modifier) {
+fun CameraScreen(
+    graph: AppGraph,
+    modifier: Modifier,
+    onGoToDevices: () -> Unit = {},
+) {
     val st by graph.session.state.collectAsStateWithLifecycle()
     val gps by graph.gps.status.collectAsStateWithLifecycle()
     val stream by graph.streamer.stats.collectAsStateWithLifecycle()
     val settings by graph.settings.collectAsStateWithLifecycle()
+    val transport by graph.session.transport.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(500) } }
+
     val t = st.telemetry
-    val caps = graph.session.transport.value?.capabilities
+    val caps = transport?.capabilities
+    val target = st.target ?: settings.lastCamera
     fun send(c: CameraCommand) = scope.launch { graph.command(c) }
 
-    Column(modifier.verticalScroll(rememberScrollState())) {
+    val connColor = when {
+        st.isRecording -> RecRed
+        st.canCommand -> SignalGreen
+        st.connection == ConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.outline
+        st.connection == ConnectionState.ERROR -> MaterialTheme.colorScheme.error
+        else -> SimAmber
+    }
+    val disconnected = st.connection == ConnectionState.DISCONNECTED || st.connection == ConnectionState.ERROR
+    val isPhotoMode = t.mode?.isPhoto == true
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(top = 8.dp, bottom = 24.dp),
+    ) {
         SimulationBanner(st)
-        Section("Conexión") {
-            KV("Cámara", st.target?.name ?: "—")
-            KV("Estado", CameraForegroundService.stateText(st))
-            KV("Transporte", st.transport?.name ?: "—")
-            st.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val target = st.target ?: settings.lastCamera
-                if (st.connection == dev.i360remote.domain.ConnectionState.DISCONNECTED || st.connection == dev.i360remote.domain.ConnectionState.ERROR) {
-                    Button(enabled = target != null, onClick = { target?.let(graph::connect) }) { Text("Conectar") }
-                    OutlinedButton(enabled = target != null, onClick = { scope.launch { target?.let { graph.wake(it) } } }) { Text("Encender (BLE)") }
+
+        // 1. Cabecera compacta de conexión y cámara
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Surface(
+                            color = connColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = when {
+                                        st.canCommand -> Icons.Rounded.BluetoothConnected
+                                        disconnected -> Icons.Rounded.BluetoothDisabled
+                                        else -> Icons.Rounded.Bluetooth
+                                    },
+                                    contentDescription = null,
+                                    tint = connColor,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = target?.name ?: "Sin cámara",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = transportLabel(st.transport ?: settings.transport),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    StatusPill(text = CameraForegroundService.stateText(st), color = connColor)
+                }
+
+                st.lastError?.let { err ->
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+
+                if (target == null) {
+                    FilledTonalButton(
+                        onClick = onGoToDevices,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Añadir cámara en Dispositivos")
+                    }
+                } else if (disconnected) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { graph.connect(target) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Conectar")
+                        }
+                        FilledTonalButton(
+                            onClick = { scope.launch { graph.wake(target) } },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Encender")
+                        }
+                    }
                 } else {
-                    OutlinedButton(onClick = { graph.disconnect() }) { Text("Desconectar") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { graph.disconnect() },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Desconectar")
+                        }
+                        if (caps?.statusQueries == true) {
+                            FilledTonalIconButton(
+                                onClick = { send(CameraCommand.RefreshStatus) },
+                                enabled = st.canCommand && st.pendingCommand == null,
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estado")
+                            }
+                        }
+                    }
                 }
             }
-            if (target(st, settings.lastCamera) == null) Text("Añade una cámara en Dispositivos.")
         }
 
-        // Grabación: el botón refleja el estado CONFIRMADO por la cámara.
-        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(hms(st.recordingSeconds(now)), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = if (st.isRecording) RecRed else Color.Unspecified)
-            Spacer(Modifier.height(8.dp))
-            Button(
-                enabled = st.canCommand && st.pendingCommand == null,
-                onClick = { send(if (st.isRecording) CameraCommand.StopRecording else CameraCommand.StartRecording) },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = RecRed),
-                modifier = Modifier.size(120.dp),
-            ) { Text(if (st.isRecording) "STOP" else "REC", fontSize = 26.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(enabled = st.canCommand && st.pendingCommand == null, onClick = { send(CameraCommand.TakePhoto()) }) { Text("Foto") }
-            st.pendingCommand?.let { Text("Enviando: $it…") }
-            st.lastResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (t.recording == null && st.canCommand) Text("Estado de grabación desconocido", color = MaterialTheme.colorScheme.error)
+        // 2. Panel principal de disparo (Hero Shutter Deck)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(
+                width = if (st.isRecording) 1.5.dp else 1.dp,
+                color = if (st.isRecording) RecRed.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Cronómetro + indicador REC pulsante
+                RecordingTimerHeader(
+                    isRecording = st.isRecording,
+                    seconds = st.recordingSeconds(now),
+                    modeLabel = t.mode?.label ?: t.remoteDisplay,
+                )
+
+                // Selector rápido de modo horizontal (cuando el transporte soporta ajustes)
+                if (caps?.settings == true) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MOBILE_MODES.forEach { m ->
+                            val selected = if (m.isPhoto) {
+                                t.mode?.isPhoto == true && t.mode?.photoSubMode == m.subMode
+                            } else {
+                                t.mode?.isVideo == true && t.mode?.videoSubMode == m.subMode
+                            }
+                            ModePillChip(
+                                mode = m,
+                                selected = selected,
+                                enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
+                                onClick = { send(m.toCommand()) },
+                            )
+                        }
+                    }
+                }
+
+                // Fila del disparador concéntrico + acción secundaria rápida
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    // Botón rápido de Foto (o vacío simétrico si ya estamos en modo foto)
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            send(CameraCommand.TakePhoto())
+                        },
+                        enabled = st.canCommand && !st.isRecording && st.pendingCommand == null,
+                        modifier = Modifier.size(52.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = "Hacer foto", modifier = Modifier.size(22.dp))
+                    }
+
+                    MobileShutterButton(
+                        enabled = st.canCommand && st.pendingCommand == null,
+                        isRecording = st.isRecording,
+                        isPhoto = isPhotoMode && !st.isRecording,
+                        busy = st.pendingCommand != null,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val cmd = when {
+                                st.isRecording -> CameraCommand.StopRecording
+                                isPhotoMode -> CameraCommand.TakePhoto()
+                                else -> CameraCommand.StartRecording
+                            }
+                            send(cmd)
+                        },
+                    )
+
+                    // Botón rápido de cambio de modo (GPS Remote) o refresco / cámara
+                    if (caps != null && !caps.settings) {
+                        FilledTonalIconButton(
+                            onClick = { send(CameraCommand.CycleMode) },
+                            enabled = st.canCommand && st.pendingCommand == null,
+                            modifier = Modifier.size(52.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.Tune, contentDescription = "Cambiar modo", modifier = Modifier.size(22.dp))
+                        }
+                    } else {
+                        FilledTonalIconButton(
+                            onClick = { send(CameraCommand.PowerOff) },
+                            enabled = st.canCommand && !st.isRecording && st.pendingCommand == null && caps?.powerOff == true,
+                            modifier = Modifier.size(52.dp),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Apagar cámara", modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+
+                // Estado del último comando / aviso
+                when {
+                    st.pendingCommand != null -> Text(
+                        "Enviando ${st.pendingCommand}…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SimAmber,
+                    )
+                    t.recording == null && st.canCommand -> Text(
+                        "Estado de grabación sin confirmar",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    st.lastResult != null -> Text(
+                        st.lastResult!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
-        Section("Cámara") {
-            KV("Batería", t.batteryPercent?.let { "$it%" + if (t.charging == true) " (cargando)" else "" } ?: "—")
-            KV("Almacenamiento", if (t.storageFreeBytes != null) "${gb(t.storageFreeBytes)} libres de ${gb(t.storageTotalBytes)}" else "—")
-            KV("Modo", t.mode?.label ?: t.remoteDisplay ?: "—")
-            KV("Lente", t.mode?.lens?.let { if (it == Lens.DUAL_360) "360°" else if (it == Lens.FRONT) "Frontal" else "Trasera" } ?: "—")
-            KV("Resolución", X3Resolutions.label(t.videoResolution))
-            KV("Señal BT", t.rssi?.let { "$it dBm" } ?: "—")
-            t.firmware?.let { KV("Firmware", it) }
+        // 3. Cuadrícula de telemetría de la cámara (2x2)
+        SectionCard(title = "Cámara", icon = Icons.Rounded.Camera) {
+            val batLow = (t.batteryPercent ?: 100) <= 15
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile(
+                    label = "Batería",
+                    value = t.batteryPercent?.let { "$it%" } ?: "—",
+                    subtitle = if (t.charging == true) "Cargando" else t.firmware?.let { "FW $it" },
+                    icon = if (t.charging == true) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                    accent = if (batLow) RecRed else SignalGreen,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Almacenamiento",
+                    value = gb(t.storageFreeBytes),
+                    subtitle = t.storageTotalBytes?.let { "de ${gb(it)}" },
+                    icon = Icons.Rounded.SdStorage,
+                    accent = PhotoCyan,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (t.storageFreeBytes != null && t.storageTotalBytes != null && t.storageTotalBytes!! > 0) {
+                val usedFraction = (1.0 - t.storageFreeBytes!!.toDouble() / t.storageTotalBytes!!.toDouble()).toFloat().coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { usedFraction },
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                    color = if (usedFraction > 0.9f) RecRed else PhotoCyan,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile(
+                    label = "Resolución",
+                    value = X3Resolutions.label(t.videoResolution),
+                    subtitle = t.mode?.label ?: t.remoteDisplay,
+                    icon = Icons.Rounded.Videocam,
+                    accent = BrandBlue,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Señal Bluetooth",
+                    value = t.rssi?.let { "$it dBm" } ?: "—",
+                    subtitle = t.mode?.lens?.let {
+                        when (it) {
+                            Lens.DUAL_360 -> "Lente 360°"
+                            Lens.FRONT -> "Lente frontal"
+                            Lens.REAR -> "Lente trasera"
+                        }
+                    },
+                    icon = Icons.Rounded.SignalCellularAlt,
+                    accent = Color(0xFFA78BFA),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
-        Section("GPS") {
-            KV("Calidad", gpsLabel(gps.quality))
-            KV("Satélites", "${gps.satellitesUsed ?: "—"} / ${gps.satellitesVisible ?: "—"}")
+        // 4. Tarjeta de GPS y streaming a la cámara
+        val gColor = gpsColor(gps.quality)
+        val gIcon = when (gps.quality) {
+            GpsQuality.GOOD, GpsQuality.EXCELLENT -> Icons.Rounded.GpsFixed
+            GpsQuality.POOR, GpsQuality.SEARCHING -> Icons.Rounded.GpsNotFixed
+            else -> Icons.Rounded.GpsOff
+        }
+        SectionCard(
+            title = "GPS",
+            icon = gIcon,
+            trailing = { StatusPill(text = gpsLabel(gps.quality), color = gColor) },
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile(
+                    label = "Satélites",
+                    value = "${gps.satellitesUsed ?: "—"} / ${gps.satellitesVisible ?: "—"}",
+                    subtitle = gps.lastFix?.horizontalAccuracyM?.let { "Precisión ±%.0f m".format(Locale.US, it) },
+                    icon = Icons.Rounded.GpsFixed,
+                    accent = gColor,
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    label = "Envío a cámara",
+                    value = if (stream.active) "%.1f Hz".format(Locale.US, stream.rateHz) else "Inactivo",
+                    subtitle = if (stream.sent > 0) "${stream.sent} env. · ${stream.failed} err." else "Esperando grabación",
+                    icon = Icons.Rounded.Bluetooth,
+                    accent = if (stream.active) SignalGreen else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             gps.lastFix?.let { f ->
-                KV("Posición", "%.6f, %.6f".format(Locale.US, f.latitude, f.longitude))
-                KV("Precisión", f.horizontalAccuracyM?.let { "±%.0f m".format(Locale.US, it) } ?: "—")
+                KV("Coordenadas", "%.5f, %.5f".format(Locale.US, f.latitude, f.longitude))
             }
-            KV("Envío a cámara", if (stream.active) "%.1f Hz · %d enviadas · %d fallidas".format(Locale.US, stream.rateHz, stream.sent, stream.failed) else "inactivo")
         }
 
-        if (caps?.settings == true) Section("Ajustes de captura") {
-            if (st.target?.model == "X3") Text(
-                "En la X3 el modo lo aplica la app al grabar o disparar; la pantalla de la cámara puede no cambiar.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text("Modo de vídeo")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 3, 2, 1).forEach { m ->
-                    FilterChip(t.mode?.videoSubMode == m, { send(CameraCommand.SetVideoSubMode(m)) }, { Text(CameraMode.VIDEO_NAMES[m]!!) }, enabled = st.canCommand && !st.isRecording)
+        // 5. Ajustes avanzados de captura (resolución, lente, temporizador)
+        if (caps?.settings == true) {
+            SectionCard(title = "Ajustes de captura", icon = Icons.Rounded.Tune) {
+                if (st.target?.model == "X3") {
+                    Text(
+                        "En la X3 el modo se aplica al grabar o disparar; la pantalla de la cámara puede no cambiar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            }
-            Text("Modo de foto")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 1, 4).forEach { m ->
-                    FilterChip(t.mode?.photoSubMode == m, { send(CameraCommand.SetPhotoSubMode(m)) }, { Text(CameraMode.PHOTO_NAMES[m]!!) }, enabled = st.canCommand && !st.isRecording)
+                if (st.target?.model in setOf("X4", "X5")) {
+                    Text("Lente", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(Lens.DUAL_360 to "360°", Lens.FRONT to "Frontal", Lens.REAR to "Trasera").forEach { (l, n) ->
+                            FilterChip(
+                                selected = t.mode?.lens == l,
+                                onClick = { send(CameraCommand.SetLens(l)) },
+                                label = { Text(n) },
+                                enabled = st.canCommand && !st.isRecording,
+                            )
+                        }
+                    }
                 }
-            }
-            if (st.target?.model in setOf("X4", "X5")) Text("Lente")
-            if (st.target?.model in setOf("X4", "X5")) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(Lens.DUAL_360 to "360°", Lens.FRONT to "Frontal", Lens.REAR to "Trasera").forEach { (l, n) ->
-                    FilterChip(t.mode?.lens == l, { send(CameraCommand.SetLens(l)) }, { Text(n) }, enabled = st.canCommand && !st.isRecording)
+                Text("Resolución (vídeo 360)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    X3Resolutions.VIDEO.forEach { (v, n) ->
+                        FilterChip(
+                            selected = t.videoResolution == v,
+                            onClick = { send(CameraCommand.SetVideoResolution(v)) },
+                            label = { Text(n) },
+                            enabled = st.canCommand && !st.isRecording,
+                        )
+                    }
                 }
-            }
-            Text("Resolución (vídeo 360)")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                X3Resolutions.VIDEO.forEach { (v, n) ->
-                    FilterChip(t.videoResolution == v, { send(CameraCommand.SetVideoResolution(v)) }, { Text(n) }, enabled = st.canCommand && !st.isRecording)
-                }
-            }
-            Text("Temporizador")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 3, 5, 10).forEach { s ->
-                    FilterChip(false, { send(CameraCommand.SetSelfTimer(s)) }, { Text(if (s == 0) "No" else "$s s") }, enabled = st.canCommand && !st.isRecording)
+                Text("Temporizador de foto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 3, 5, 10).forEach { s ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { send(CameraCommand.SetSelfTimer(s)) },
+                            label = { Text(if (s == 0) "Off" else "$s s") },
+                            enabled = st.canCommand && !st.isRecording,
+                        )
+                    }
                 }
             }
         }
-        if (caps != null && !caps.settings) Section("Mando") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = st.canCommand, onClick = { send(CameraCommand.CycleMode) }) { Text("Cambiar modo") }
-            }
-        }
-        if (caps?.powerOff == true) Section("Energía") {
-            OutlinedButton(enabled = st.canCommand && !st.isRecording, onClick = { send(CameraCommand.PowerOff) }) { Text("Apagar cámara") }
-            OutlinedButton(enabled = st.canCommand, onClick = { send(CameraCommand.RefreshStatus) }) { Text("Actualizar estado") }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
-private fun target(st: CameraStatus, last: dev.i360remote.domain.CameraTarget?) = st.target ?: last
+@Composable
+private fun RecordingTimerHeader(isRecording: Boolean, seconds: Long?, modeLabel: String?) {
+    val infinite = rememberInfiniteTransition(label = "recPulse")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "dotAlpha",
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isRecording) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(RecRed.copy(alpha = pulse)),
+                )
+            }
+            Text(
+                text = hms(seconds),
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = if (isRecording) RecRed else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (!modeLabel.isNullOrBlank()) {
+            Text(
+                text = modeLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModePillChip(
+    mode: MobileCaptureMode,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = if (selected) mode.accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) mode.accent else MaterialTheme.colorScheme.outlineVariant,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = mode.icon,
+                contentDescription = null,
+                tint = if (selected) mode.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = mode.label,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MobileShutterButton(
+    enabled: Boolean,
+    isRecording: Boolean,
+    isPhoto: Boolean,
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
+    val ringColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.outlineVariant
+            isRecording -> RecRed
+            isPhoto -> PhotoCyan
+            else -> RecRed.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(220),
+        label = "mobileShutterRing",
+    )
+    val fillColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.surfaceVariant
+            isRecording -> Color.White
+            isPhoto -> Color.White
+            else -> RecRed
+        },
+        animationSpec = tween(220),
+        label = "mobileShutterFill",
+    )
+
+    Box(
+        modifier = Modifier
+            .size(104.dp)
+            .clip(CircleShape)
+            .border(width = 3.5.dp, color = ringColor, shape = CircleShape)
+            .padding(7.dp)
+            .clip(CircleShape)
+            .background(fillColor)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            busy -> CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 3.dp,
+                color = if (isRecording || isPhoto) Color.Black else Color.White,
+            )
+            isRecording -> Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(RecRed),
+            )
+            isPhoto -> Icon(
+                imageVector = Icons.Rounded.PhotoCamera,
+                contentDescription = "Hacer foto",
+                tint = if (enabled) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp),
+            )
+            else -> Text(
+                text = "REC",
+                color = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
+            )
+        }
+    }
+}
+
+private fun transportLabel(kind: TransportKind) = when (kind) {
+    TransportKind.DIRECT_BLE -> "Control directo BLE (BE80)"
+    TransportKind.GPS_REMOTE -> "Emulación GPS Remote (CE80)"
+    TransportKind.COMPANION -> "Companion"
+    TransportKind.SIMULATED -> "Cámara simulada"
+}
