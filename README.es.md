@@ -36,7 +36,7 @@
 
 | Cámara, Wake-on-BLE y vúmetro | Actividad GNSS | Equipos y audio sincronizado |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/mobile-camera.png" alt="Pantalla de cámara en Android" width="230" /> | <img src="docs/screenshots/mobile-activity.png" alt="Pantalla de actividad GNSS en Android" width="230" /> | <img src="docs/screenshots/mobile-devices.png" alt="Pantalla de equipos y audio en Android" width="230" /> |
+| <img src="docs/screenshots/mobile-camera-v2.png" alt="Pantalla de cámara en Android" width="230" /> | <img src="docs/screenshots/mobile-activity.png" alt="Pantalla de actividad GNSS en Android" width="230" /> | <img src="docs/screenshots/mobile-devices.png" alt="Pantalla de equipos y audio en Android" width="230" /> |
 
 ---
 

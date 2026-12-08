@@ -36,7 +36,7 @@
 
 | Camera, Wake-on-BLE &amp; Live Mic VU | GNSS Activity | Devices &amp; Synced Audio |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/mobile-camera.png" alt="Android Mobile Camera Screen" width="230" /> | <img src="docs/screenshots/mobile-activity.png" alt="Android Mobile GNSS Activity Screen" width="230" /> | <img src="docs/screenshots/mobile-devices.png" alt="Android Mobile Devices and Audio Screen" width="230" /> |
+| <img src="docs/screenshots/mobile-camera-v2.png" alt="Android Mobile Camera Screen" width="230" /> | <img src="docs/screenshots/mobile-activity.png" alt="Android Mobile GNSS Activity Screen" width="230" /> | <img src="docs/screenshots/mobile-devices.png" alt="Android Mobile Devices and Audio Screen" width="230" /> |
 
 ---
 
