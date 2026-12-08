@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>InstaRemote — Independent GPS Remote for Insta360 X3 on Android &amp; Wear OS</title>
+    <meta
+      name="description"
+      content="Turn your Android phone or any Wear OS 3+ smartwatch into a Bluetooth GPS remote for your Insta360 X3. Real-time GNSS telemetry, GPX/CSV export, Wake-on-BLE, synced external mic audio, and rotating bezel or touch controls."
+    />
+    <meta
+      name="keywords"
+      content="Insta360 X3 GPS remote, Insta360 Android remote, Insta360 Wear OS app, Insta360 Samsung Galaxy Watch remote, Insta360 GPS telemetry, Insta360 smartwatch remote, Insta360 GPS remote alternative, Insta360 Wake on BLE, Insta360 external mic sync"
+    />
+    <meta name="author" content="Bruno Moya" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#08090B" />
+    <link rel="canonical" href="https://instaremote.app/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="InstaRemote" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta property="og:url" content="https://instaremote.app/" />
+    <meta property="og:title" content="InstaRemote — Everything connected. Nothing in your way." />
+    <meta
+      property="og:description"
+      content="Control your Insta360 X3 over Bluetooth LE from Android or any Wear OS 3+ smartwatch, stream live GPS telemetry, wake via BLE, and record synced external microphone audio."
+    />
+    <meta property="og:image" content="https://instaremote.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="InstaRemote controlling an Insta360 X3 from an Android phone and Wear OS smartwatch" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="InstaRemote — Independent GPS Remote for Insta360 X3" />
+    <meta
+      name="twitter:description"
+      content="Control your Insta360 X3 over BLE from Android or Wear OS, stream live GPS telemetry, Wake-on-BLE, and record synced external audio."
+    />
+    <meta name="twitter:image" content="https://instaremote.app/og-image.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script
+      defer
+      src="https://umami.brunomoya.com/script.js"
+      data-website-id="14516738-3f15-4f1a-8163-71d16d53c873"
+    ></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "InstaRemote",
+            "operatingSystem": "Android 11+, Wear OS 3+",
+            "applicationCategory": "PhotographyApplication",
+            "description": "Independent open-source Bluetooth LE remote control, Wake-on-BLE trigger, synced external audio recorder, and real-time GPS telemetry streamer for Insta360 X3 on Android and Wear OS.",
+            "url": "https://instaremote.app/",
+            "downloadUrl": "https://github.com/elblogbruno/insta360-remote/releases",
+            "codeRepository": "https://github.com/elblogbruno/insta360-remote",
+            "image": "https://instaremote.app/og-image.png",
+            "featureList": [
+              "Bluetooth LE Direct (BE80) and GPS Remote (CE80) control for Insta360 X3",
+              "Real-time GNSS telemetry streaming with GPX and CSV export",
+              "Wake-on-BLE power on via ORBIT beacon",
+              "Wear OS 3+ native app with touch, crown, and rotating bezel controls",
+              "Phone Direct, Watch Direct, and Companion connection topologies",
+              "Synchronized AAC 48 kHz external and phone microphone audio recording"
+            ],
+            "author": {
+              "@type": "Person",
+              "name": "Bruno Moya",
+              "url": "https://brunomoya.com"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Do I need a smartwatch with a rotating bezel or crown?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. InstaRemote works on any Wear OS 3+ smartwatch using on-screen touch arrows, and automatically supports rotating bezels or crowns when available."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I record external microphone audio synced to my Insta360 video?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. InstaRemote records AAC 48 kHz (.m4a) audio from your phone mic, USB-C lavalier, or Bluetooth helmet intercom automatically synced to camera recording start and stop."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need my phone nearby when using a Wear OS smartwatch?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Not in Watch Direct mode. Your Wear OS 3+ watch connects directly to the camera over BLE and streams its own built-in GPS."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

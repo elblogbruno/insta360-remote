@@ -1,65 +1,103 @@
-# Insta360 Remote — Android & Wear OS
+<p align="center">
+  <a href="https://instaremote.app">
+    <img src="docs/screenshots/hero-banner.png" alt="InstaRemote — Everything connected. Nothing in your way." width="100%" />
+  </a>
+</p>
 
-**English** | [Español](README.es.md)
+<h1 align="center">InstaRemote — Android &amp; Wear OS</h1>
 
-Control an **Insta360 X3** (and compatible Insta360 cameras) over Bluetooth LE from your Android phone or Wear OS smartwatch, and embed real-time **device GPS telemetry** directly into your videos — replacing the official Insta360 GPS Smart Remote.
+<p align="center">
+  <strong>Everything connected. Nothing in your way.</strong><br/>
+  Independent Bluetooth LE GPS remote, Wake-on-BLE trigger, and synced external mic audio recorder for <strong>Insta360 X3</strong>.
+</p>
+
+<p align="center">
+  <a href="https://instaremote.app"><img src="https://img.shields.io/badge/Website-instaremote.app-FFD600?style=for-the-badge&logo=googlechrome&logoColor=08090B" alt="Website" /></a>
+  <a href="https://github.com/elblogbruno/insta360-remote/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-FF3B30?style=for-the-badge&logo=android&logoColor=FFFFFF" alt="Download APK" /></a>
+  <a href="https://ko-fi.com/brunomoya"><img src="https://img.shields.io/badge/Support-Ko--fi-181A1E?style=for-the-badge&logo=kofi&logoColor=FFD600" alt="Support on Ko-fi" /></a>
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.es.md">Español</a> · <a href="https://instaremote.app">Interactive 3D Product Tour</a>
+</p>
+
+---
 
 ## Screenshots
 
-### Wear OS (Galaxy Watch 4 Classic — Rotating Bezel Mode Dial)
+### Wear OS — Works on Any Wear OS 3+ Smartwatch
+*(Full on-screen touch controls `<` `>` + native rotating bezel / crown support on Samsung Galaxy Watch4 Classic & compatible watches)*
 
-| Video Mode (`REC`) | Photo Mode (`HDR`) | Telemetry |
+| Video Mode (`REC`) | Photo HDR Mode | Live Telemetry |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/wear-video.png" alt="Wear OS Video Mode" width="220" /> | <img src="docs/screenshots/wear-main.png" alt="Wear OS Photo HDR Mode" width="220" /> | <img src="docs/screenshots/wear-telemetry.png" alt="Wear OS Telemetry" width="220" /> |
+| <img src="docs/screenshots/wear-video.png" alt="Wear OS Video Mode" width="210" /> | <img src="docs/screenshots/wear-main.png" alt="Wear OS Photo HDR Mode" width="210" /> | <img src="docs/screenshots/wear-telemetry.png" alt="Wear OS Telemetry" width="210" /> |
 
 ### Android Mobile App
 
-<p align="center">
-  <img src="docs/screenshots/mobile-camera.png" alt="Android Mobile Camera Screen" width="280" />
-</p>
+| Camera, Wake-on-BLE &amp; Live Mic VU | GNSS Activity | Devices &amp; Synced Audio |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/mobile-camera.png" alt="Android Mobile Camera Screen" width="230" /> | <img src="docs/screenshots/mobile-activity.png" alt="Android Mobile GNSS Activity Screen" width="230" /> | <img src="docs/screenshots/mobile-devices.png" alt="Android Mobile Devices and Audio Screen" width="230" /> |
 
-## Features
+---
+
+## Key Capabilities
 
 - **Camera Control:**
   - Start/stop recording with real camera state confirmation (never blindly retries an ambiguous command).
-  - Capture photos with embedded GPS coordinates, switch video/photo sub-modes, lens (360° / single lens where supported), resolution & FPS, and self-timer.
-  - Power off and **Wake-on-BLE** to turn the camera on remotely.
-- **Live Telemetry:** Battery level, free storage, current capture mode, camera recording timer, Bluetooth RSSI, and automatic reconnection with backoff.
-- **Real GNSS / GPS Streaming:**
-  - Streams live GNSS fixes (`LocationManager`, with satellite count and accuracy) to the camera during recording.
-  - Pre-acquires GPS lock before recording, displays signal quality, and discards stale fixes.
-  - Runs reliably with the screen off via a foreground service. Exports tracks to **GPX** and **CSV**.
-- **Connection Modes:**
-  - **Phone Direct:** Android phone connects directly to the camera over BLE.
-  - **Watch Direct:** Wear OS watch connects directly to the camera using the watch's built-in GPS.
-  - **Companion Mode:** Watch controls the camera while the phone maintains the BLE link and GPS stream.
-  - Seamless handoff between phone and watch without stopping an active recording.
-- **Wear OS Native Experience:**
-  - Round-screen OLED UI with a **perimeter mode ring** controlled by the **rotating bezel / crown** (tested on Galaxy Watch 4 Classic) with haptic ticks.
-  - Adaptive shutter button (`REC` / `STOP` / `Photo`), Wear OS Tile, watch-face complication, Ongoing Activity, and burn-in-safe Ambient Mode.
-- **Diagnostics & Simulation:**
-  - Hex packet logs, GATT events, MTU, GPS stream rate, latencies, log export, and a raw BLE developer console.
-  - Optional **Simulation Mode** (only when explicitly enabled by the user, with a persistent `SIM` indicator).
+  - Capture photos with embedded GPS coordinates, switch video/photo sub-modes (`Video`, `Video HDR`, `Timelapse`, `Bullet Time`, `Photo`, `Photo HDR`, `Night`), resolution & FPS, and self-timer.
+- **Wake-on-BLE (`ORBIT` Beacon — Verified on X3):**
+  - Keep your Insta360 X3 powered off on your helmet, handlebar, or carbon pole to save battery, and wake it remotely over Bluetooth LE with one tap.
+- **Real-Time GNSS Telemetry &amp; GPX/CSV Export:**
+  - Streams live GNSS fixes (`LocationManager`, with satellite count and accuracy) to the camera during recording via a screen-off foreground service.
+  - Saves every session locally and exports tracks to **GPX** and **CSV**.
+- **Synchronized External &amp; Phone Microphone Audio (`.m4a`):**
+  - Record **AAC 48 kHz · 128 kbps** audio from your phone's built-in mic, a **USB-C / wired lavalier**, or a **Bluetooth headset / helmet intercom** — automatically started and stopped in lockstep with camera recording confirmation, with a live on-screen VU meter and History export.
+- **Three Connection Topologies:**
+  - **Phone Direct:** Android phone connects directly to the camera over BLE and streams GNSS.
+  - **Watch Direct:** Leave your phone behind — your Wear OS 3+ watch connects directly to the X3 using its own built-in GPS.
+  - **Companion Mode:** Control from your wrist while your phone maintains the BLE link and GPS stream (with seamless handoff without stopping an active recording).
+- **Any Wear OS 3+ Smartwatch:**
+  - Round OLED UI with a 7-segment perimeter mode ring, touch arrows (`<` / `>`) for watches without a rotating bezel or crown, native rotary bezel/crown support with haptic ticks, Wear OS Tile, watch-face complication, Ongoing Activity, and burn-in-safe Ambient Mode.
 
-## Architecture
+---
 
-The app defaults to **Direct BLE control (`BE80`)** (Android as GATT central), enabling explicit commands and queryable camera state. **GPS Remote emulation (`CE80`)** is also included as an alternative transport and for Wake-on-BLE. See [docs/PROTOCOL.md](docs/PROTOCOL.md) for protocol details and references.
+## Download &amp; Install
 
+Download the pre-built APKs from [**GitHub Releases**](https://github.com/elblogbruno/insta360-remote/releases/latest):
+
+| Target | APK | Requirement |
+|---|---|---|
+| **Android Phone** | `app-mobile-release.apk` (~3 MB) | Android 11+ (`minSdk 30`) |
+| **Wear OS Watch** | `app-wear-release.apk` (~4 MB) | Any Wear OS 3+ smartwatch |
+
+Install on Wear OS via ADB (or Wear Installer):
+
+```bash
+adb -s <watch-device> install -r app-wear-release.apk
 ```
+
+### Quick Start
+
+1. Grant permissions: Nearby Bluetooth devices, precise location, and notifications (microphone optional for synced audio; background location is **not** required).
+2. Turn on your camera (or wake it with **Wake-on-BLE**), go to **Devices → Scan**, add your `X3 XXXXXX`, and tap **Connect**.
+3. On your watch, rotate the bezel/crown or tap `<` / `>` to switch modes, then press the center shutter button.
+
+---
+
+## Architecture &amp; Building
+
+The app defaults to **Direct BLE control (`BE80`)** (Android as GATT central) with **GPS Remote emulation (`CE80`)** as an alternative transport and for Wake-on-BLE. The interactive 3D landing page lives separately in [`web/`](web/).
+
+```text
 app-mobile ─┐                         ┌─ core-bluetooth  (DirectBleTransport, GpsRemoteTransport, WakeAdvertiser, CameraScanner)
             ├─ core-runtime (AppGraph,├─ core-location   (AndroidGpsTelemetryProvider)
-app-wear  ──┘  foreground service)    ├─ core-storage    (Room, DataStore, GPX/CSV)
+app-wear  ──┘  SyncedAudioRecorder)   ├─ core-storage    (Room, DataStore, GPX/CSV)
                                       ├─ core-sync       (WearSyncManager, CompanionTransport, SyncCodec)
                                       └─ core-protocol ── core-domain  (pure JVM, no Android dependency)
                                                   core-testing (MockCameraTransport)
 ```
 
-- **`core-domain`:** `CameraController` (single in-flight command, no blind toggles, confirmation without blind retries), `CameraSessionManager` (explicit state machine + backoff reconnection), `TelemetryStreamer`, `RecordingSessionManager`, and `ConnectionDiagnostics`.
-- **`core-protocol`:** Packet framing, hand-written protobuf codec, `CameraCommandEncoder`, `CameraResponseDecoder`, `GpsPacketEncoder`, plus `DirectProtocolSession` and `RemoteProtocolSession` fully unit-testable without Bluetooth hardware.
-
-## Building
-
-Requirements: **JDK 17** and **Android SDK 36** (Android Studio Narwhal or newer).
+Requirements: **JDK 17** and **Android SDK 36**.
 
 ```bash
 ./gradlew test               # JVM unit tests (protocol, domain, sync, GPX/CSV export)
@@ -67,28 +105,21 @@ Requirements: **JDK 17** and **Android SDK 36** (Android Studio Narwhal or newer
 ./gradlew assembleRelease    # R8-minified APKs (~3–4 MB)
 ```
 
-| APK | Path |
-|---|---|
-| Phone | `app-mobile/build/outputs/apk/{debug,release}/` |
-| Watch | `app-wear/build/outputs/apk/{debug,release}/` |
-
-Both apps share `applicationId = dev.i360remote` (required by the Wear OS Data Layer).  
-Install on Wear OS via ADB:
-
-```bash
-adb -s <watch-device> install -r app-wear/build/outputs/apk/debug/app-wear-debug.apk
-```
-
-## Quick Start
-
-1. Grant permissions: Nearby Bluetooth devices, precise location, and notifications (background location is **not** required).
-2. Turn on your camera, go to **Devices → Scan**, add your `X3 XXXXXX`, and tap **Connect**.
-3. On the watch, rotate the bezel/crown to switch between **Video, Video HDR, Timelapse, Bullet Time, Photo, Photo HDR, and Night**, then press the center shutter button.
+---
 
 ## Documentation
 
 - [PROTOCOL.md](docs/PROTOCOL.md) — BLE protocol details, sources, and architecture rationale.
-- [COMPATIBILITY.md](docs/COMPATIBILITY.md) — Feature verification matrix across models.
+- [COMPATIBILITY.md](docs/COMPATIBILITY.md) — Transparent feature verification matrix across models.
 - [VALIDATION.md](docs/VALIDATION.md) — 10-step physical hardware validation checklist.
 - [DEBUGGING.md](docs/DEBUGGING.md) — BLE debugging guide.
 - [LIMITATIONS.md](docs/LIMITATIONS.md) — Known protocol and hardware limitations.
+
+---
+
+## Support &amp; Disclaimer
+
+If InstaRemote is useful for your rides or adventures, you can support its development on [**Ko-fi**](https://ko-fi.com/brunomoya).
+
+> InstaRemote is an independent open-source project and is not affiliated with, endorsed by, or officially connected to Insta360 or Samsung.  
+> Crafted with ♥ by [Bruno Moya](https://brunomoya.com).

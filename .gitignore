@@ -23,3 +23,11 @@ captures/
 Thumbs.db
 *.swp
 *~
+
+# Web landing build & dependencies
+web/node_modules/
+web/dist/
+
+# Local agent skills
+.agents/
+skills-lock.json
