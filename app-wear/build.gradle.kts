@@ -69,4 +69,5 @@ dependencies {
     implementation(libs.wear.protolayout.material)
     implementation(libs.wear.complications)
     implementation(libs.concurrent.futures)
+    implementation(libs.billing.ktx)
 }

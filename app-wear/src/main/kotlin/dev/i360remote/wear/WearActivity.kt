@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,7 @@ import java.util.Locale
 
 class WearActivity : ComponentActivity() {
     private val graph by lazy { AppGraph.get(this, isWatch = true) }
+    private val billing by lazy { WearProBilling(applicationContext) }
     private var ambient by mutableStateOf(false)
     private val launcher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
@@ -73,8 +75,14 @@ class WearActivity : ComponentActivity() {
         })
     }
 
+    override fun onDestroy() {
+        billing.end()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        billing.start()
         lifecycle.addObserver(ambientObserver)
         if (graph.bleSupport().missingPermissions.isNotEmpty()) {
             launcher.launch(
@@ -113,6 +121,27 @@ class WearActivity : ComponentActivity() {
     @Composable
     private fun App() {
         val nav = rememberSwipeDismissableNavController()
+        val sessionState by graph.session.state.collectAsStateWithLifecycle()
+        val settings by graph.settings.collectAsStateWithLifecycle()
+        var prevRec by remember { mutableStateOf(sessionState.isRecording) }
+        var prevConn by remember { mutableStateOf(sessionState.canCommand) }
+
+        LaunchedEffect(sessionState.isRecording, sessionState.canCommand, sessionState.connection) {
+            if (settings.vibration) {
+                if (sessionState.isRecording && !prevRec) {
+                    WearHaptics.recStarted(this@WearActivity)
+                } else if (!sessionState.isRecording && prevRec && sessionState.canCommand) {
+                    WearHaptics.recStopped(this@WearActivity)
+                } else if (prevConn && !sessionState.canCommand &&
+                    (sessionState.connection == ConnectionState.DISCONNECTED || sessionState.connection == ConnectionState.ERROR)
+                ) {
+                    WearHaptics.disconnectAlert(this@WearActivity)
+                }
+            }
+            prevRec = sessionState.isRecording
+            prevConn = sessionState.canCommand
+        }
+
         AppScaffold {
             SwipeDismissableNavHost(nav, startDestination = "main") {
                 composable("main") {
@@ -136,6 +165,7 @@ class WearActivity : ComponentActivity() {
         val stream by graph.streamer.stats.collectAsStateWithLifecycle()
         val phone by graph.sync.remoteState.collectAsStateWithLifecycle()
         val settings by graph.settings.collectAsStateWithLifecycle()
+        val pro by billing.state.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         val t = st.telemetry
         val listState = rememberTransformingLazyColumnState()
@@ -171,9 +201,15 @@ class WearActivity : ComponentActivity() {
                     if (target != null && settings.connectionMode != ConnectionMode.COMPANION) {
                         item {
                             Button(
-                                onClick = { scope.launch { graph.wake(target) } },
+                                onClick = {
+                                    if (!pro.isPro) {
+                                        billing.launchPurchase(this@WearActivity)
+                                    } else {
+                                        scope.launch { graph.wake(target) }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Encender (BLE)") }
+                            ) { Text(if (pro.isPro) "Encender (BLE)" else "Encender · PRO") }
                         }
                     }
                 }
@@ -214,6 +250,7 @@ class WearActivity : ComponentActivity() {
     @Composable
     private fun SettingsScreen() {
         val s by graph.settings.collectAsStateWithLifecycle()
+        val pro by billing.state.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         val found = remember { mutableStateListOf<ScannedCamera>() }
         var scanJob by remember { mutableStateOf<Job?>(null) }
@@ -229,6 +266,25 @@ class WearActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxSize().background(Color.Black),
             ) {
                 item { ListHeader { Text("Conexión") } }
+                item {
+                    Button(
+                        onClick = {
+                            if (!pro.isPro) billing.launchPurchase(this@WearActivity)
+                            else billing.restore(silent = false)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (pro.isPro) Color(0xFF143521) else Color(0xFF3A2D0B),
+                            contentColor = if (pro.isPro) Color(0xFF34C759) else SimAmber,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = pro.message ?: if (pro.isPro) "InstaRemote Pro ✓" else "Desbloquear Pro · ${pro.formattedPrice}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 item {
                     Toggle("Companion (teléfono)", s.connectionMode == ConnectionMode.COMPANION) { on ->
                         update { it.copy(connectionMode = if (on) ConnectionMode.COMPANION else ConnectionMode.WATCH_DIRECT) }
