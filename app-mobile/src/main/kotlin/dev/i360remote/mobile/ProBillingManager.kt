@@ -25,7 +25,7 @@ data class ProBillingState(
 )
 
 /**
- * Google Play Billing v7 manager for the one-time non-consumable unlock "instaremote_pro".
+ * Google Play Billing v8 manager for the one-time non-consumable unlock "instaremote_pro".
  * - Automatically queries existing purchases on startup and on Restore.
  * - Acknowledges purchases immediately (required by Play Billing policy).
  * - Persists unlocked entitlement locally for offline outdoor rides.
@@ -50,6 +50,7 @@ class ProBillingManager(private val context: Context) : PurchasesUpdatedListener
         .enablePendingPurchases(
             PendingPurchasesParams.newBuilder().enableOneTimeProducts().build(),
         )
+        .enableAutoServiceReconnection()
         .build()
 
     fun start() {
@@ -85,9 +86,9 @@ class ProBillingManager(private val context: Context) : PurchasesUpdatedListener
                 .build(),
         )
         val params = QueryProductDetailsParams.newBuilder().setProductList(productList).build()
-        billingClient.queryProductDetailsAsync(params) { result, detailsList ->
+        billingClient.queryProductDetailsAsync(params) { result, detailsResult ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                val d = detailsList.firstOrNull { it.productId == PRODUCT_ID }
+                val d = detailsResult.productDetailsList.firstOrNull { it.productId == PRODUCT_ID }
                 productDetails = d
                 val price = d?.oneTimePurchaseOfferDetails?.formattedPrice
                 if (!price.isNullOrBlank()) {

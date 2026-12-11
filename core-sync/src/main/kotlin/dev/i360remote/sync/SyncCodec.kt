@@ -3,6 +3,7 @@ package dev.i360remote.sync
 import dev.i360remote.domain.CameraCommand
 import dev.i360remote.domain.CameraMode
 import dev.i360remote.domain.CameraStatus
+import dev.i360remote.domain.CameraTarget
 import dev.i360remote.domain.CameraTelemetry
 import dev.i360remote.domain.CommandResult
 import dev.i360remote.domain.ConnectionState
@@ -15,6 +16,7 @@ object SyncPaths {
     const val STATE = "/i360/state"
     const val HELLO = "/i360/hello"
     const val COMMAND = "/i360/command"
+    const val WAKE = "/i360/wake"
     const val RESULT = "/i360/result"
     const val OWNERSHIP_REQUEST = "/i360/ownership/request"
     const val OWNERSHIP_RELEASED = "/i360/ownership/released"
@@ -118,6 +120,18 @@ object SyncCodec {
             else -> return null
         }
         return id to cmd
+    }
+
+    fun encodeWake(id: Long, target: CameraTarget?): ByteArray =
+        enc(mapOf("id" to id, "addr" to target?.address, "name" to target?.name))
+
+    fun decodeWake(b: ByteArray): Pair<Long, CameraTarget?>? {
+        val m = dec(b)
+        val id = m["id"]?.toLongOrNull() ?: return null
+        val addr = m["addr"]
+        val name = m["name"]
+        val target = if (!addr.isNullOrBlank() && !name.isNullOrBlank()) CameraTarget(addr, name) else null
+        return id to target
     }
 
     fun encodeResult(id: Long, r: CommandResult): ByteArray {

@@ -36,7 +36,7 @@ class CompanionTransport(
     // La política de toggles la aplica el controlador del teléfono, que conoce el transporte real.
     override val capabilities = CameraCapabilities(
         explicitStartStop = true, statusQueries = true, settings = true, powerOff = true,
-        wake = false, gpsStreaming = false, gpsContinuous = false, gpsMinIntervalMs = Long.MAX_VALUE,
+        wake = true, gpsStreaming = false, gpsContinuous = false, gpsMinIntervalMs = Long.MAX_VALUE,
     )
     private val _link = MutableStateFlow(LinkState.IDLE)
     override val link: StateFlow<LinkState> = _link.asStateFlow()
@@ -83,6 +83,11 @@ class CompanionTransport(
     override suspend fun execute(command: CameraCommand): CommandResult {
         val n = node ?: return CommandResult.Failed("Sin teléfono")
         return sync.sendCommand(n, command)
+    }
+
+    override suspend fun wake(target: CameraTarget): CommandResult {
+        val phone = node ?: sync.phoneNode() ?: return CommandResult.Failed("Teléfono no alcanzable o sin la app instalada")
+        return sync.sendWake(phone, target)
     }
 
     override suspend fun sendGps(fix: GpsFix?) = false

@@ -22,8 +22,8 @@ android {
         // Mismo applicationId que app-wear: requisito de la Wear OS Data Layer.
         // versionCode 100xxx reservado para Android Mobile (Wear OS usa 200xxx).
         applicationId = "dev.i360remote"
-        versionCode = 100001
-        versionName = "1.0.0"
+        versionCode = 100003
+        versionName = "1.1.0"
     }
     buildFeatures { compose = true }
     signingConfigs {

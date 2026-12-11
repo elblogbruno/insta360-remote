@@ -47,4 +47,11 @@ class SyncCodecTest {
         val rs = listOf(CommandResult.Ok("x"), CommandResult.Rejected(500, "busy"), CommandResult.Unconfirmed("y"), CommandResult.Busy("z"))
         rs.forEach { assertEquals(7L to it, SyncCodec.decodeResult(SyncCodec.encodeResult(7, it))) }
     }
+
+    @Test fun wakeRoundTripsWithAndWithoutTarget() {
+        val target = CameraTarget("AA:BB:CC:DD:EE:FF", "X3 7KCMTK")
+        assertEquals(42L to target, SyncCodec.decodeWake(SyncCodec.encodeWake(42L, target)))
+        assertEquals(43L to null, SyncCodec.decodeWake(SyncCodec.encodeWake(43L, null)))
+        assertNull(SyncCodec.decodeWake("addr=AA:BB".toByteArray()))
+    }
 }

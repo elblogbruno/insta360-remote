@@ -166,6 +166,8 @@ private fun performBezelTick(context: Context, fallback: () -> Unit) {
 internal fun WatchMainScreen(
     graph: AppGraph,
     ambient: Boolean,
+    isPro: Boolean = true,
+    onRequirePro: () -> Unit = {},
     onTelemetry: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -358,7 +360,7 @@ internal fun WatchMainScreen(
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = st.target?.name ?: settings.lastCamera?.name ?: "Insta360",
+                        text = st.target?.name ?: phone?.cameraName ?: settings.lastCamera?.name ?: "Insta360",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -366,9 +368,13 @@ internal fun WatchMainScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = st.lastError ?: CameraForegroundService.stateText(st),
+                        text = st.lastError ?: st.lastResult ?: CameraForegroundService.stateText(st),
                         fontSize = 11.sp,
-                        color = if (st.lastError != null) Color(0xFFFF8A80) else Color(0xFF9E9EA4),
+                        color = when {
+                            st.lastError != null -> Color(0xFFFF8A80)
+                            st.lastResult != null -> PhotoCyan
+                            else -> Color(0xFF9E9EA4)
+                        },
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -438,17 +444,29 @@ internal fun WatchMainScreen(
                     },
                 )
             } else {
-                val isGpsRemote = settings.connectionMode != dev.i360remote.domain.ConnectionMode.COMPANION &&
-                    settings.transport == TransportKind.GPS_REMOTE
+                val isCompanion = settings.connectionMode == dev.i360remote.domain.ConnectionMode.COMPANION
+                val isGpsRemote = !isCompanion && settings.transport == TransportKind.GPS_REMOTE
                 val saved = st.target ?: settings.lastCamera
+                val canWake = saved != null || isCompanion
                 DisconnectedCenterAction(
                     st = st,
-                    hasSavedCamera = saved != null || isGpsRemote,
+                    hasSavedCamera = saved != null || isGpsRemote || isCompanion,
+                    canWake = canWake,
+                    isPro = isPro,
                     onConnect = {
                         when {
                             saved != null -> graph.connect(saved)
+                            isCompanion -> graph.connect(dev.i360remote.domain.CameraTarget("00:00:00:00:00:00", "Teléfono"))
                             isGpsRemote -> graph.connect(dev.i360remote.domain.CameraTarget("00:00:00:00:00:00", "GPS Remote"))
                             else -> onSettings()
+                        }
+                    },
+                    onWake = {
+                        if (!isPro) {
+                            onRequirePro()
+                        } else {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch { graph.wake(saved) }
                         }
                     },
                     onCancel = { graph.disconnect() },
@@ -833,7 +851,10 @@ private fun ShutterButton(
 private fun DisconnectedCenterAction(
     st: CameraStatus,
     hasSavedCamera: Boolean,
+    canWake: Boolean,
+    isPro: Boolean,
     onConnect: () -> Unit,
+    onWake: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val connecting = st.connection != ConnectionState.DISCONNECTED && st.connection != ConnectionState.ERROR
@@ -849,27 +870,48 @@ private fun DisconnectedCenterAction(
             Icon(Icons.Rounded.Close, contentDescription = "Cancelar conexión", modifier = Modifier.size(26.dp))
         }
     } else {
-        Button(
-            onClick = onConnect,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (hasSavedCamera) Color(0xFF2563EB) else SurfaceMuted,
-                contentColor = Color.White,
-            ),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-            modifier = Modifier.height(52.dp),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = if (hasSavedCamera) Icons.Rounded.Bluetooth else Icons.Rounded.Settings,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (hasSavedCamera) "Conectar" else "Elegir cámara",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-            )
+            Button(
+                onClick = onConnect,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (hasSavedCamera) Color(0xFF2563EB) else SurfaceMuted,
+                    contentColor = Color.White,
+                ),
+                contentPadding = PaddingValues(horizontal = if (canWake) 14.dp else 18.dp, vertical = 10.dp),
+                modifier = Modifier.height(48.dp),
+            ) {
+                Icon(
+                    imageVector = if (hasSavedCamera) Icons.Rounded.Bluetooth else Icons.Rounded.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = if (hasSavedCamera) "Conectar" else "Elegir cámara",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                )
+            }
+            if (canWake) {
+                FilledTonalIconButton(
+                    onClick = onWake,
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (isPro) Color(0xFF143521) else Color(0xFF3A2D0B),
+                        contentColor = if (isPro) Color(0xFF34C759) else SimAmber,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PowerSettingsNew,
+                        contentDescription = if (isPro) "Encender cámara" else "Encender cámara (Pro)",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }

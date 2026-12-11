@@ -28,7 +28,7 @@ data class WearProState(
 )
 
 /**
- * Google Play Billing v7 for Wear OS sharing the exact same "instaremote_pro" product ID
+ * Google Play Billing v8 for Wear OS sharing the exact same "instaremote_pro" product ID
  * as app-mobile so a single purchase unlocks both Phone and Watch automatically.
  */
 class WearProBilling(context: Context) : PurchasesUpdatedListener {
@@ -47,6 +47,7 @@ class WearProBilling(context: Context) : PurchasesUpdatedListener {
     private val client: BillingClient = BillingClient.newBuilder(context)
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .enableAutoServiceReconnection()
         .build()
 
     fun start() {
@@ -79,9 +80,9 @@ class WearProBilling(context: Context) : PurchasesUpdatedListener {
                 ),
             )
             .build()
-        client.queryProductDetailsAsync(params) { res, list ->
+        client.queryProductDetailsAsync(params) { res, detailsResult ->
             if (res.responseCode == BillingClient.BillingResponseCode.OK) {
-                val d = list.firstOrNull { it.productId == PRODUCT_ID }
+                val d = detailsResult.productDetailsList.firstOrNull { it.productId == PRODUCT_ID }
                 productDetails = d
                 val price = d?.oneTimePurchaseOfferDetails?.formattedPrice
                 if (!price.isNullOrBlank()) _state.value = _state.value.copy(formattedPrice = price)

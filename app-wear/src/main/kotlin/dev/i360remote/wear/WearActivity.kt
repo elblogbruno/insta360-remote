@@ -123,6 +123,7 @@ class WearActivity : ComponentActivity() {
         val nav = rememberSwipeDismissableNavController()
         val sessionState by graph.session.state.collectAsStateWithLifecycle()
         val settings by graph.settings.collectAsStateWithLifecycle()
+        val pro by billing.state.collectAsStateWithLifecycle()
         var prevRec by remember { mutableStateOf(sessionState.isRecording) }
         var prevConn by remember { mutableStateOf(sessionState.canCommand) }
 
@@ -148,6 +149,8 @@ class WearActivity : ComponentActivity() {
                     WatchMainScreen(
                         graph = graph,
                         ambient = ambient,
+                        isPro = pro.isPro,
+                        onRequirePro = { billing.launchPurchase(this@WearActivity) },
                         onTelemetry = { nav.navigate("telemetry") },
                         onSettings = { nav.navigate("settings") },
                     )
@@ -198,7 +201,8 @@ class WearActivity : ComponentActivity() {
                 }
                 if (st.connection == ConnectionState.DISCONNECTED || st.connection == ConnectionState.ERROR) {
                     val target = st.target ?: settings.lastCamera
-                    if (target != null && settings.connectionMode != ConnectionMode.COMPANION) {
+                    val isCompanion = settings.connectionMode == ConnectionMode.COMPANION
+                    if (target != null || isCompanion) {
                         item {
                             Button(
                                 onClick = {
@@ -209,7 +213,15 @@ class WearActivity : ComponentActivity() {
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(if (pro.isPro) "Encender (BLE)" else "Encender · PRO") }
+                            ) {
+                                Text(
+                                    when {
+                                        !pro.isPro -> "Encender · PRO"
+                                        isCompanion -> "Encender (móvil)"
+                                        else -> "Encender (BLE)"
+                                    },
+                                )
+                            }
                         }
                     }
                 }

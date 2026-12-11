@@ -6,6 +6,7 @@ import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import dev.i360remote.domain.CameraCommand
+import dev.i360remote.domain.CameraTarget
 import dev.i360remote.domain.CommandResult
 import dev.i360remote.domain.ConnectionDiagnostics
 import dev.i360remote.domain.LogKind
@@ -47,6 +48,10 @@ class WearSyncManager(
     /** Órdenes recibidas del reloj (lado teléfono): (nodo, (id, orden)). */
     val commands: SharedFlow<Pair<String, Pair<Long, CameraCommand>>> = _commands.asSharedFlow()
 
+    private val _wakeRequests = MutableSharedFlow<Pair<String, Pair<Long, CameraTarget?>>>(extraBufferCapacity = 4)
+    /** Peticiones de Wake-on-BLE recibidas del reloj (lado teléfono): (nodo, (id, cámara opcional)). */
+    val wakeRequests: SharedFlow<Pair<String, Pair<Long, CameraTarget?>>> = _wakeRequests.asSharedFlow()
+
     private val _hello = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val hello: SharedFlow<String> = _hello.asSharedFlow()
 
@@ -65,6 +70,7 @@ class WearSyncManager(
             SyncPaths.STATE -> _remoteState.value = runCatching { SyncCodec.decodeState(e.data) }.getOrNull()
             SyncPaths.HELLO -> _hello.tryEmit(e.sourceNodeId)
             SyncPaths.COMMAND -> SyncCodec.decodeCommand(e.data)?.let { _commands.tryEmit(e.sourceNodeId to it) }
+            SyncPaths.WAKE -> SyncCodec.decodeWake(e.data)?.let { _wakeRequests.tryEmit(e.sourceNodeId to it) }
             SyncPaths.RESULT -> SyncCodec.decodeResult(e.data)?.let { (id, r) -> pendingResults.remove(id)?.complete(r) }
             SyncPaths.OWNERSHIP_REQUEST -> scope.launch {
                 diagnostics.log(LogKind.EVENT, "sync", "El otro dispositivo solicita la sesión Bluetooth")
@@ -101,6 +107,18 @@ class WearSyncManager(
         }
         return withTimeoutOrNull(timeoutMs) { d.await() }
             ?: CommandResult.Unconfirmed("El teléfono no respondió; consulta el estado antes de repetir").also { pendingResults.remove(id) }
+    }
+
+    /** Lado reloj: pide al teléfono que encienda la cámara por Wake-on-BLE y espera el resultado. */
+    suspend fun sendWake(node: String, target: CameraTarget?, timeoutMs: Long = 30_000): CommandResult {
+        val id = ids.incrementAndGet()
+        val d = CompletableDeferred<CommandResult>().also { pendingResults[id] = it }
+        if (!send(node, SyncPaths.WAKE, SyncCodec.encodeWake(id, target))) {
+            pendingResults.remove(id)
+            return CommandResult.Failed("El teléfono no está alcanzable")
+        }
+        return withTimeoutOrNull(timeoutMs) { d.await() }
+            ?: CommandResult.Unconfirmed("El teléfono no respondió al encendido").also { pendingResults.remove(id) }
     }
 
     /** Pide al otro dispositivo que suelte la cámara. true si la ha soltado (o no había nadie). */

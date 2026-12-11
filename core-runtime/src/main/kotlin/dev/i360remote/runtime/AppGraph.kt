@@ -153,6 +153,20 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
             }
         }
         scope.launch {
+            sync.wakeRequests.collect { (node, pair) ->
+                val (id, requestedTarget) = pair
+                launch {
+                    val target = requestedTarget ?: session.state.value.target ?: settings.value.lastCamera
+                    val res = if (target != null) {
+                        wake(target)
+                    } else {
+                        CommandResult.Failed("No hay cámara guardada en el teléfono")
+                    }
+                    sync.send(node, SyncPaths.RESULT, SyncCodec.encodeResult(id, res))
+                }
+            }
+        }
+        scope.launch {
             while (isActive) {
                 val st = session.state.value
                 if (st.connection != ConnectionState.DISCONNECTED) {
@@ -204,18 +218,40 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
 
     /**
      * Despierta la cámara por Wake-on-BLE (baliza ORBIT) y se autoconecta en cuanto aparece en BLE.
+     * En Companion Mode (reloj), reenvía la petición al teléfono y enlaza la sesión Companion.
      */
-    suspend fun wake(target: CameraTarget): CommandResult {
+    suspend fun wake(target: CameraTarget?): CommandResult {
         val t = transportFor(settings.value)
-        if (t.kind == TransportKind.COMPANION) return CommandResult.Unsupported("El encendido lo hace el teléfono")
+        if (t.kind == TransportKind.COMPANION) {
+            session.repository.update { it.copy(lastError = null, lastResult = "Pidiendo al teléfono encender…") }
+            diagnostics.log(LogKind.EVENT, "wake", "Solicitando Wake-on-BLE al teléfono")
+            val phone = sync.phoneNode()
+                ?: return CommandResult.Failed("Teléfono no alcanzable o sin la app instalada").also { r ->
+                    session.repository.update { it.copy(lastError = r.reason) }
+                }
+            val res = sync.sendWake(phone, target)
+            when (res) {
+                is CommandResult.Ok -> {
+                    session.repository.update { it.copy(lastError = null, lastResult = res.detail ?: "Encendiendo desde el teléfono…") }
+                    connect(target ?: CameraTarget("00:00:00:00:00:00", "Teléfono"))
+                }
+                is CommandResult.Failed -> session.repository.update { it.copy(lastError = res.reason) }
+                is CommandResult.Unconfirmed -> session.repository.update { it.copy(lastResult = res.reason) }
+                is CommandResult.Unsupported -> session.repository.update { it.copy(lastError = res.reason) }
+                is CommandResult.Rejected -> session.repository.update { it.copy(lastError = res.message ?: "Rechazado (${res.status})") }
+                is CommandResult.Busy -> session.repository.update { it.copy(lastResult = res.reason) }
+            }
+            return res
+        }
+        val cam = target ?: return CommandResult.Failed("No hay cámara guardada")
         if (t.kind == TransportKind.SIMULATED) {
-            connect(target)
+            connect(cam)
             return CommandResult.Ok("Conectando cámara simulada")
         }
-        val suffix = target.serialSuffix ?: return CommandResult.Failed("No se conoce el sufijo de serie de la cámara")
+        val suffix = cam.serialSuffix ?: return CommandResult.Failed("No se conoce el sufijo de serie de la cámara")
         wakeJob?.cancel()
-        session.repository.update { it.copy(target = target, lastError = null, lastResult = "Encendiendo ${target.name}…") }
-        diagnostics.log(LogKind.EVENT, "wake", "Encendiendo ${target.name} y esperando para autoconectar")
+        session.repository.update { it.copy(target = cam, lastError = null, lastResult = "Encendiendo ${cam.name}…") }
+        diagnostics.log(LogKind.EVENT, "wake", "Encendiendo ${cam.name} y esperando para autoconectar")
 
         val beaconJob = scope.launch { wake.wake(suffix, durationMs = 15_000) }
         wakeJob = beaconJob
@@ -223,8 +259,8 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
             delay(2_500)
             withTimeoutOrNull(18_000) {
                 scanner.scan().first {
-                    it.address.equals(target.address, ignoreCase = true) ||
-                        it.name.equals(target.name, ignoreCase = true)
+                    it.address.equals(cam.address, ignoreCase = true) ||
+                        it.name.equals(cam.name, ignoreCase = true)
                 }
             }
         } catch (_: Exception) {
@@ -234,14 +270,14 @@ class AppGraph private constructor(val context: Context, val isWatch: Boolean) {
         }
 
         if (found != null) {
-            diagnostics.log(LogKind.EVENT, "wake", "${target.name} detectada (${found.rssi} dBm), conectando…")
+            diagnostics.log(LogKind.EVENT, "wake", "${cam.name} detectada (${found.rssi} dBm), conectando…")
             session.repository.update { it.copy(lastResult = "Cámara encendida, conectando…") }
             delay(1_500) // Margen para que el servidor GATT BE80 termine de arrancar.
         } else {
-            diagnostics.log(LogKind.EVENT, "wake", "Fin de baliza; intentando conectar con ${target.name}")
-            session.repository.update { it.copy(lastResult = "Conectando con ${target.name}…") }
+            diagnostics.log(LogKind.EVENT, "wake", "Fin de baliza; intentando conectar con ${cam.name}")
+            session.repository.update { it.copy(lastResult = "Conectando con ${cam.name}…") }
         }
-        connect(target)
+        connect(cam)
         return CommandResult.Ok(if (found != null) "Cámara encendida y conectando" else "Baliza enviada, conectando")
     }
 
